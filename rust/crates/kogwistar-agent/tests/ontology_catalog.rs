@@ -1,4 +1,7 @@
-use kogwistar_agent::{OntologyCatalogEntryV1, OntologyCatalogProvider, rank_semantic_candidates};
+use kogwistar_agent::{
+    CatalogSearchMode, CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
+    search_catalog_entries,
+};
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::{NamedProjection, ProjectionReadStore};
 use kogwistar_store_memory::InMemoryStore;
@@ -13,6 +16,50 @@ fn fixture_provider(package_json: &str) -> OntologyCatalogProvider {
         Some("tenant-a".to_owned()),
         Some("project-7".to_owned()),
     )
+}
+
+fn search_entry(
+    logical_id: &str,
+    name: &str,
+    summary: &str,
+    scope: Option<&str>,
+    semantic_ready: bool,
+    aliases: &[&str],
+) -> OntologyCatalogEntryV1 {
+    OntologyCatalogEntryV1 {
+        logical_id: logical_id.to_owned(),
+        provider_id: "ontology:test".to_owned(),
+        provider_local_id: logical_id.to_owned(),
+        kind: "ontology_class".to_owned(),
+        name: name.to_owned(),
+        provider_version: "1.0.0".to_owned(),
+        summary: summary.to_owned(),
+        version: "1.0.0".to_owned(),
+        source_fingerprint: "fixture".to_owned(),
+        revision: 1,
+        group_ids: vec![],
+        group_parent_ids: vec![],
+        tags: vec![],
+        aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+        required_capabilities: vec![],
+        scope: scope.map(str::to_owned),
+        tenant_id: None,
+        project_id: None,
+        semantic_ready,
+        metadata: serde_json::Value::Null,
+    }
+}
+
+fn search_options(mode: CatalogSearchMode, scope: Option<&str>) -> CatalogSearchOptions<'_> {
+    CatalogSearchOptions {
+        principal: "alice",
+        scope,
+        tenant_id: None,
+        project_id: None,
+        acl_enabled: true,
+        mode,
+        limit: 20,
+    }
 }
 
 fn projection_signature(rows: &[NamedProjection]) -> BTreeMap<String, serde_json::Value> {
@@ -90,24 +137,124 @@ fn ontology_catalog_acl_filters_candidates_before_semantic_ranking() {
     for entry in &mut entries {
         entry.semantic_ready = true;
     }
-    let mut ranked_names = Vec::new();
-    let ranked = rank_semantic_candidates(
-        &entries,
-        "thing",
-        "alice",
-        |entry: &OntologyCatalogEntryV1, principal| principal == "alice" && entry.name != "Thing",
-        |_query, candidates| {
-            ranked_names.extend(candidates.iter().map(|entry| entry.name.clone()));
+    entries
+        .iter_mut()
+        .find(|entry| entry.name != "Thing")
+        .unwrap()
+        .semantic_ready = false;
+    let mut options = search_options(CatalogSearchMode::Semantic, None);
+    options.tenant_id = Some("tenant-a");
+    options.project_id = Some("project-7");
+    let acl = |entry: &OntologyCatalogEntryV1, principal: &str| {
+        principal == "alice" && entry.name != "Thing"
+    };
+    let ranker = |_query: &str, candidates: &[OntologyCatalogEntryV1]| {
+        assert!(
             candidates
                 .iter()
-                .map(|entry| (entry.logical_id.clone(), 1.0))
-                .collect::<BTreeMap<_, _>>()
-        },
-    );
+                .all(|entry| entry.name != "Thing" && entry.semantic_ready)
+        );
+        Ok(candidates
+            .iter()
+            .map(|entry| (entry.logical_id.clone(), 1.0))
+            .collect::<BTreeMap<_, _>>())
+    };
+    let ranked = search_catalog_entries(&entries, "thing", &options, &acl, Some(&ranker));
 
-    assert!(!ranked_names.iter().any(|name| name == "Thing"));
-    assert!(ranked.iter().all(|result| result.entry.name != "Thing"));
+    assert!(!ranked.iter().any(|result| result.entry.name == "Thing"));
+    assert!(ranked.iter().all(|result| result.match_kind == "semantic"));
     assert!(ranked.iter().all(|result| result.score == 1.0));
+}
+
+// Python: tests/agent/test_agent_phase0_2.py::test_catalog_applies_acl_scope_group_and_lexical_fallback
+#[test]
+fn ontology_catalog_search_applies_acl_scope_and_exact_alias_rules() {
+    let entries = vec![
+        search_entry(
+            "skill:deploy",
+            "deploy",
+            "deploy safely",
+            Some("project-a"),
+            false,
+            &["release"],
+        ),
+        search_entry(
+            "skill:private",
+            "private",
+            "private note",
+            Some("private"),
+            false,
+            &[],
+        ),
+    ];
+    let options = search_options(CatalogSearchMode::Lexical, Some("project-a"));
+    let acl = |entry: &OntologyCatalogEntryV1, _principal: &str| entry.name != "private";
+    let no_ranker = None;
+
+    let exact = search_catalog_entries(&entries, " RELEASE ", &options, &acl, no_ranker);
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].entry.logical_id, "skill:deploy");
+    assert_eq!(exact[0].match_kind, "exact");
+    assert!(search_catalog_entries(&entries, "private", &options, &acl, None).is_empty());
+    let no_scope = search_options(CatalogSearchMode::Lexical, None);
+    assert!(search_catalog_entries(&entries, "deploy", &no_scope, &acl, None).is_empty());
+}
+
+// Python: tests/agent/test_agent_phase0_2.py::test_catalog_supports_bm25_alias_and_graph_group_projection
+#[test]
+fn ontology_catalog_search_matches_python_lexical_and_bm25_modes() {
+    let entries = vec![search_entry(
+        "skill:deploy",
+        "deploy service",
+        "deploy service safely",
+        None,
+        false,
+        &["rollout"],
+    )];
+    let acl = |_entry: &OntologyCatalogEntryV1, _principal: &str| true;
+    let lexical = search_options(CatalogSearchMode::Lexical, None);
+    let exact = search_catalog_entries(&entries, "rollout", &lexical, &acl, None);
+    assert_eq!(exact[0].match_kind, "exact");
+    assert_eq!(
+        search_catalog_entries(&entries, "deploy s", &lexical, &acl, None)[0].match_kind,
+        "prefix"
+    );
+    assert_eq!(
+        search_catalog_entries(&entries, "service safely", &lexical, &acl, None)[0].match_kind,
+        "lexical"
+    );
+    assert_eq!(
+        search_catalog_entries(&entries, "ely", &lexical, &acl, None)[0].match_kind,
+        "partial"
+    );
+    let bm25 = search_options(CatalogSearchMode::Bm25, None);
+    let bm25_result = search_catalog_entries(&entries, "safely", &bm25, &acl, None);
+    assert_eq!(bm25_result[0].match_kind, "bm25");
+    assert!(bm25_result[0].score > 0.0);
+}
+
+// Python: tests/agent/test_agent_phase0_2.py::test_catalog_semantic_mode_falls_back_when_ranker_is_unavailable
+#[test]
+fn ontology_catalog_semantic_search_falls_back_to_bm25_without_ranker_result() {
+    let entries = vec![search_entry(
+        "skill:ready",
+        "ready",
+        "deploy service safely",
+        None,
+        true,
+        &[],
+    )];
+    let options = search_options(CatalogSearchMode::Semantic, None);
+    let acl = |_entry: &OntologyCatalogEntryV1, _principal: &str| true;
+    let unavailable =
+        |_query: &str, _entries: &[OntologyCatalogEntryV1]| Err("ranker unavailable".to_owned());
+    let failed = search_catalog_entries(&entries, "deploy", &options, &acl, Some(&unavailable));
+    assert_eq!(failed[0].entry.logical_id, "skill:ready");
+    assert_eq!(failed[0].match_kind, "bm25");
+
+    let no_scores = |_query: &str, _entries: &[OntologyCatalogEntryV1]| Ok(BTreeMap::new());
+    let empty = search_catalog_entries(&entries, "deploy", &options, &acl, Some(&no_scores));
+    assert_eq!(empty[0].match_kind, "bm25");
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_persists_and_reloads_shared_fixture

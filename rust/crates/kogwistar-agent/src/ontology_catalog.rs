@@ -9,7 +9,7 @@ use kogwistar_store::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -64,6 +64,31 @@ pub enum OntologyCatalogError {
 pub struct OntologyCatalogSearchResultV1 {
     pub entry: OntologyCatalogEntryV1,
     pub score: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogSearchMode {
+    Lexical,
+    Bm25,
+    Semantic,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CatalogSearchOptions<'a> {
+    pub principal: &'a str,
+    pub scope: Option<&'a str>,
+    pub tenant_id: Option<&'a str>,
+    pub project_id: Option<&'a str>,
+    pub acl_enabled: bool,
+    pub mode: CatalogSearchMode,
+    pub limit: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CatalogSearchResultV1 {
+    pub entry: OntologyCatalogEntryV1,
+    pub score: f64,
+    pub match_kind: String,
 }
 
 #[derive(Clone, Debug)]
@@ -360,9 +385,7 @@ impl Provider for OntologyCatalogProvider {
     }
 }
 
-/// Mirrors `CatalogStore.search`'s semantic candidate boundary: authorization
-/// runs before the optional ranker, and only semantically indexed entries rank.
-// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#rank_semantic_candidates; python=kogwistar/agent/catalog.py#CatalogStore.search; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_acl_filters_candidates_before_semantic_ranking; python_test=tests/ontology/test_ontology_contracts.py#test_catalog_acl_filters_before_semantic_ranking
+/// Mirrors Python's semantic candidate boundary for callers with pre-filtered entries.
 pub fn rank_semantic_candidates<Acl, Ranker>(
     entries: &[OntologyCatalogEntryV1],
     query: &str,
@@ -395,4 +418,253 @@ where
             .then_with(|| left.entry.logical_id.cmp(&right.entry.logical_id))
     });
     results
+}
+
+/// Search an already loaded catalog snapshot with Python `CatalogStore.search`
+/// matching rules. Scope and ACL checks run before any optional semantic ranker.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#search_catalog_entries; python=kogwistar/agent/catalog.py#CatalogStore.search; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_acl_filters_candidates_before_semantic_ranking; python_test=tests/ontology/test_ontology_contracts.py#test_catalog_acl_filters_before_semantic_ranking
+pub fn search_catalog_entries<Acl>(
+    entries: &[OntologyCatalogEntryV1],
+    query: &str,
+    options: &CatalogSearchOptions<'_>,
+    acl: &Acl,
+    semantic_ranker: Option<
+        &dyn Fn(&str, &[OntologyCatalogEntryV1]) -> Result<BTreeMap<String, f64>, String>,
+    >,
+) -> Vec<CatalogSearchResultV1>
+where
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
+    if options.limit == 0 {
+        return Vec::new();
+    }
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+
+    let visible: Vec<_> = entries
+        .iter()
+        .filter(|entry| catalog_entry_visible(entry, options, acl))
+        .cloned()
+        .collect();
+
+    if options.mode == CatalogSearchMode::Semantic {
+        if let Some(ranker) = semantic_ranker {
+            let candidates: Vec<_> = visible
+                .iter()
+                .filter(|entry| entry.semantic_ready)
+                .cloned()
+                .collect();
+            if let Ok(scores) = ranker(&query, &candidates) {
+                let mut ranked: Vec<_> = candidates
+                    .into_iter()
+                    .filter_map(|entry| {
+                        let score = scores.get(&entry.logical_id).copied()?;
+                        (score.is_finite() && score > 0.0).then_some(CatalogSearchResultV1 {
+                            entry,
+                            score,
+                            match_kind: "semantic".to_owned(),
+                        })
+                    })
+                    .collect();
+                if !ranked.is_empty() {
+                    sort_catalog_results(&mut ranked);
+                    ranked.truncate(options.limit);
+                    return ranked;
+                }
+            }
+        }
+    }
+
+    let lexical_mode = match options.mode {
+        CatalogSearchMode::Bm25 | CatalogSearchMode::Semantic => CatalogSearchMode::Bm25,
+        CatalogSearchMode::Lexical => CatalogSearchMode::Lexical,
+    };
+    let token_sets: Vec<_> = visible.iter().map(catalog_entry_tokens).collect();
+    let mut document_frequency = BTreeMap::<String, usize>::new();
+    for tokens in &token_sets {
+        for token in tokens {
+            *document_frequency.entry(token.clone()).or_default() += 1;
+        }
+    }
+    let average_length = if token_sets.is_empty() {
+        1.0
+    } else {
+        token_sets.iter().map(BTreeSet::len).sum::<usize>() as f64 / token_sets.len() as f64
+    };
+    let query_tokens = catalog_tokens(&query);
+    let mut results = Vec::new();
+
+    for (entry, tokens) in visible.iter().zip(&token_sets) {
+        let names = [entry.logical_id.to_lowercase(), entry.name.to_lowercase()];
+        let aliases = catalog_entry_aliases(entry);
+        let searchable: Vec<&str> = names
+            .iter()
+            .map(String::as_str)
+            .chain(aliases.iter().map(String::as_str))
+            .collect();
+
+        let exact = searchable.iter().any(|value| *value == query);
+        if exact {
+            results.push(catalog_result(entry, 1.0, "exact"));
+            continue;
+        }
+        if searchable.iter().any(|value| value.starts_with(&query)) {
+            results.push(catalog_result(entry, 0.8, "prefix"));
+            continue;
+        }
+
+        let overlap = tokens.intersection(&query_tokens).count();
+        if overlap > 0 {
+            if lexical_mode == CatalogSearchMode::Bm25 {
+                let document_length = tokens.len().max(1) as f64;
+                let mut score = 0.0;
+                for term in &query_tokens {
+                    if !tokens.contains(term) {
+                        continue;
+                    }
+                    let document_count = document_frequency.get(term).copied().unwrap_or(0);
+                    let inverse_document_frequency = (1.0
+                        + (visible.len() as f64 - document_count as f64 + 0.5)
+                            / (document_count as f64 + 0.5))
+                        .ln();
+                    let term_frequency = 1.0;
+                    let normalization =
+                        1.2 * (1.0 - 0.75 + 0.75 * document_length / average_length.max(1.0));
+                    score += inverse_document_frequency
+                        * (term_frequency * 2.2 / (term_frequency + normalization));
+                }
+                results.push(catalog_result(entry, score, "bm25"));
+            } else {
+                results.push(catalog_result(
+                    entry,
+                    0.5 + overlap as f64 / query_tokens.len().max(1) as f64 / 10.0,
+                    "lexical",
+                ));
+            }
+            continue;
+        }
+
+        let summary = entry.summary.to_lowercase();
+        if searchable.iter().any(|value| value.contains(&query)) || summary.contains(&query) {
+            results.push(catalog_result(entry, 0.3, "partial"));
+        }
+    }
+
+    sort_catalog_results(&mut results);
+    results.truncate(options.limit);
+    results
+}
+
+fn catalog_entry_visible<Acl>(
+    entry: &OntologyCatalogEntryV1,
+    options: &CatalogSearchOptions<'_>,
+    acl: &Acl,
+) -> bool
+where
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
+    let explicitly_global =
+        entry.metadata.get("visibility").and_then(Value::as_str) == Some("global");
+    if options.acl_enabled && options.scope.is_none() && entry.scope.is_some() && !explicitly_global
+    {
+        return false;
+    }
+    if options
+        .scope
+        .is_some_and(|scope| entry.scope.as_deref().is_some_and(|value| value != scope))
+    {
+        return false;
+    }
+    if options.acl_enabled
+        && options.tenant_id.is_none()
+        && entry.tenant_id.is_some()
+        && !explicitly_global
+    {
+        return false;
+    }
+    if options.tenant_id.is_some_and(|expected| {
+        entry.tenant_id.as_deref() != Some(expected)
+            && !(entry.tenant_id.is_none() && explicitly_global)
+    }) {
+        return false;
+    }
+    if options.acl_enabled
+        && options.project_id.is_none()
+        && entry.project_id.is_some()
+        && !explicitly_global
+    {
+        return false;
+    }
+    if options.project_id.is_some_and(|expected| {
+        entry.project_id.as_deref() != Some(expected)
+            && !(entry.project_id.is_none() && explicitly_global)
+    }) {
+        return false;
+    }
+    !options.acl_enabled || acl(entry, options.principal)
+}
+
+fn catalog_entry_aliases(entry: &OntologyCatalogEntryV1) -> Vec<String> {
+    let mut aliases: Vec<_> = entry
+        .aliases
+        .iter()
+        .map(|alias| alias.to_lowercase())
+        .collect();
+    match entry.metadata.get("aliases") {
+        Some(Value::String(alias)) => aliases.push(alias.to_lowercase()),
+        Some(Value::Array(values)) => aliases.extend(values.iter().map(|value| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| value.to_string())
+                .to_lowercase()
+        })),
+        _ => {}
+    }
+    aliases
+}
+
+fn catalog_entry_tokens(entry: &OntologyCatalogEntryV1) -> BTreeSet<String> {
+    let mut text = vec![entry.name.as_str(), entry.summary.as_str()];
+    text.extend(entry.group_ids.iter().map(String::as_str));
+    catalog_tokens(&text.join(" "))
+}
+
+fn catalog_tokens(text: &str) -> BTreeSet<String> {
+    let mut tokens = BTreeSet::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        if character.is_alphanumeric() || matches!(character, '_' | '.' | '-') {
+            current.extend(character.to_lowercase());
+        } else if !current.is_empty() {
+            tokens.insert(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        tokens.insert(current);
+    }
+    tokens
+}
+
+fn catalog_result(
+    entry: &OntologyCatalogEntryV1,
+    score: f64,
+    match_kind: &str,
+) -> CatalogSearchResultV1 {
+    CatalogSearchResultV1 {
+        entry: entry.clone(),
+        score,
+        match_kind: match_kind.to_owned(),
+    }
+}
+
+fn sort_catalog_results(results: &mut [CatalogSearchResultV1]) {
+    results.sort_by(|left, right| {
+        right
+            .score
+            .total_cmp(&left.score)
+            .then_with(|| left.entry.logical_id.cmp(&right.entry.logical_id))
+    });
 }
