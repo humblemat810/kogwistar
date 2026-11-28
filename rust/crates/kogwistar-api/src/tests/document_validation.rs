@@ -734,6 +734,31 @@
                 stored_document.matches(' ').count() as f32
             ][..])
         );
+        let retrieved = GraphMutationStore::graph_projection_vector_query(
+            &service.store,
+            GraphProjectionVectorQuery {
+                scope: scope.clone(),
+                table: "gke_documents".to_owned(),
+                query: VectorQuery {
+                    embedding: stored[0].embedding.clone().unwrap(),
+                    limit: 1,
+                    metadata: MetadataFilter {
+                        equals: std::collections::BTreeMap::from([(
+                            "doc_type".to_owned(),
+                            json!("ocr_document"),
+                        )]),
+                    },
+                    metric: DistanceMetric::Cosine,
+                },
+                embedding_dim: 2,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(retrieved.len(), 1);
+        assert_eq!(retrieved[0].record.id, "memory-ocr-doc");
+        assert_eq!(retrieved[0].record.document, stored[0].document);
+        assert_eq!(retrieved[0].record.metadata["doc_type"], "ocr_document");
 
         let denied_token = make_token(json!({
             "sub": "reader",
