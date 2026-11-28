@@ -565,12 +565,11 @@ async fn ontology_catalog_durable_search_reads_persisted_current_rows_and_checks
     std::fs::remove_file(database).unwrap();
 }
 
-// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_browse_matches_shared_v1_fixture
-#[tokio::test]
-async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
-    let store = InMemoryStore::default();
-    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
-    seed_catalog_read_fixture(&store, fixture).await;
+async fn assert_catalog_read_surfaces<S: ProjectionReadStore + ProjectionWriteStore>(
+    store: &S,
+    fixture: &str,
+) {
+    seed_catalog_read_fixture(store, fixture).await;
     let options = CatalogBrowseOptions {
         principal: "alice",
         scope: Some("team"),
@@ -582,7 +581,7 @@ async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
         principal == "alice" && entry.logical_id != "catalog:private"
     };
     let visible = browse_durable_catalog_entries(
-        &store,
+        store,
         Some("tenant-a"),
         Some("project-7"),
         Some("group:ops"),
@@ -605,7 +604,7 @@ async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
     };
     assert!(
         browse_durable_catalog_entries(
-            &store,
+            store,
             Some("tenant-a"),
             Some("project-7"),
             Some("group:ops"),
@@ -616,14 +615,7 @@ async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
         .unwrap()
         .is_empty()
     );
-}
 
-// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_group_tree_matches_shared_v1_fixture
-#[tokio::test]
-async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
-    let store = InMemoryStore::default();
-    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
-    seed_catalog_read_fixture(&store, fixture).await;
     let options = CatalogGroupTreeOptions {
         principal: "alice",
         scope: Some("team"),
@@ -635,7 +627,7 @@ async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
         principal == "alice" && group.group_id != "group:private"
     };
     let visible = group_tree_durable_catalog(
-        &store,
+        store,
         Some("tenant-a"),
         Some("project-7"),
         Some("group:root"),
@@ -658,7 +650,7 @@ async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
     };
     assert!(
         group_tree_durable_catalog(
-            &store,
+            store,
             Some("tenant-a"),
             Some("project-7"),
             Some("group:root"),
@@ -669,6 +661,22 @@ async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
         .unwrap()
         .is_empty()
     );
+}
+
+// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_browse_matches_shared_v1_fixture
+// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_group_tree_matches_shared_v1_fixture
+#[tokio::test]
+async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
+    let memory = InMemoryStore::default();
+    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    assert_catalog_read_surfaces(&memory, fixture).await;
+}
+
+#[tokio::test]
+async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
+    let sqlite = SqliteStore::open(":memory:").unwrap();
+    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    assert_catalog_read_surfaces(&sqlite, fixture).await;
 }
 
 #[tokio::test]
@@ -778,6 +786,8 @@ async fn ontology_catalog_durable_history_reads_live_postgres_projection_store()
     .unwrap();
 
     assert_catalog_history_contract(&postgres, &entries).await;
+    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    assert_catalog_read_surfaces(&postgres, fixture).await;
     drop(postgres);
     drop_postgres_schema(&dsn, &schema).await;
 }
