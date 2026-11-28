@@ -355,6 +355,51 @@
         assert_eq!(ocr_rows[0].metadata["doc_type"], "ocr_document");
         assert_eq!(ocr_rows[0].metadata["insertion_method"], "ocr-parser");
         assert_eq!(ocr_rows[0].embedding.as_deref(), Some(&[0.6, 0.8, 0.0][..]));
+
+        let delete_token = encode(
+            &Header::new(Algorithm::HS256),
+            &json!({
+                "sub": "alice",
+                "role": "rw",
+                "roles": ["reader", "rw"],
+                "ns": ["docs"],
+                "storage_ns": "docs",
+                "workspace_id": "workspace-a",
+                "graph_space": "knowledge",
+                "capabilities": ["write_graph"],
+                "exp": 4102444800_u64
+            }),
+            &EncodingKey::from_secret(key.as_bytes()),
+        )
+        .unwrap();
+        let deleted = make_app()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/admin/doc/ocr-document-route-test")
+                    .header("authorization", format!("Bearer {delete_token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(deleted.status(), StatusCode::OK);
+        let deleted_rows = reopened
+            .store
+            .graph_projection_records(kogwistar_store::GraphProjectionRead {
+                scope: GraphScope {
+                    namespace: "docs".to_owned(),
+                    workspace_id: Some("workspace-a".to_owned()),
+                    graph_space: Some("knowledge".to_owned()),
+                },
+                table: "gke_documents".to_owned(),
+                ids: Some(vec!["ocr-document-route-test".to_owned()]),
+                metadata: MetadataFilter::default(),
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        assert!(deleted_rows.is_empty(), "OCR vector projection must be removed with its source");
         assert_eq!(
             *embedding_inputs.lock().unwrap(),
             vec![
