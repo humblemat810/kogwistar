@@ -2,7 +2,7 @@ use kogwistar_agent::{
     CatalogBrowseOptions, CatalogGroupTreeOptions, CatalogGroupV1, CatalogSearchMode,
     CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
     browse_durable_catalog_entries, group_tree_durable_catalog, history_durable_catalog_entries,
-    search_catalog_entries, search_durable_catalog_entries,
+    remove_durable_catalog_provider, search_catalog_entries, search_durable_catalog_entries,
 };
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::{
@@ -11,6 +11,7 @@ use kogwistar_store::{
 use kogwistar_store_memory::InMemoryStore;
 use kogwistar_store_postgres::PostgresStore;
 use kogwistar_store_sqlite::SqliteStore;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -171,16 +172,28 @@ async fn seed_catalog_history<S: ProjectionWriteStore>(
             .await
             .unwrap();
     }
-    let mut retired_pointer = fixture_projection_write(serde_json::json!({
+    let current_pointer = fixture_projection_write(serde_json::json!({
         "record_kind": "catalog_current",
         "logical_id": "interop:Thing",
-        "current_revision": null,
+        "current_revision": 2,
     }));
-    retired_pointer.materialization_status = "retired".to_owned();
     store
-        .replace_named_projection(namespace, "fixture-current", retired_pointer)
+        .replace_named_projection(
+            namespace,
+            &catalog_current_key("interop:Thing"),
+            current_pointer,
+        )
         .await
         .unwrap();
+}
+
+fn catalog_current_key(logical_id: &str) -> String {
+    let digest = Sha256::digest(logical_id.as_bytes());
+    let encoded = digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    format!("catalog-current:{encoded}")
 }
 
 async fn assert_catalog_history_contract<S: ProjectionReadStore>(
@@ -195,6 +208,19 @@ async fn assert_catalog_history_contract<S: ProjectionReadStore>(
         acl_enabled: true,
     };
     let acl = |_entry: &OntologyCatalogEntryV1, principal: &str| principal == "alice";
+    assert!(
+        browse_durable_catalog_entries(
+            store,
+            Some("tenant-a"),
+            Some("project-7"),
+            None,
+            &options,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
     let history = history_durable_catalog_entries(
         store,
         Some("tenant-a"),
@@ -652,6 +678,45 @@ async fn ontology_catalog_durable_history_matches_python_scope_and_acl_contract(
     let store = InMemoryStore::default();
     let entries = history_fixture_entries(package_json);
     seed_catalog_history(&store, &[entries.0.clone(), entries.1.clone()]).await;
+    assert!(
+        remove_durable_catalog_provider(
+            &store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "ontology:interop",
+            Some("0.9.0"),
+            None,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        remove_durable_catalog_provider(
+            &store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "ontology:interop",
+            None,
+            Some("stale"),
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(
+        remove_durable_catalog_provider(
+            &store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "ontology:interop",
+            Some("1.0.0"),
+            None,
+        )
+        .await
+        .unwrap(),
+        ["interop:Thing"]
+    );
 
     assert_catalog_history_contract(&store, &entries).await;
 }
@@ -671,6 +736,16 @@ async fn ontology_catalog_durable_history_survives_sqlite_reopen() {
     let entries = history_fixture_entries(package_json);
     let sqlite = SqliteStore::open(&database).unwrap();
     seed_catalog_history(&sqlite, &[entries.0.clone(), entries.1.clone()]).await;
+    remove_durable_catalog_provider(
+        &sqlite,
+        Some("tenant-a"),
+        Some("project-7"),
+        "ontology:interop",
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     drop(sqlite);
 
     let reopened = SqliteStore::open(&database).unwrap();
@@ -691,6 +766,16 @@ async fn ontology_catalog_durable_history_reads_live_postgres_projection_store()
     postgres.ensure_schema().await.unwrap();
     let entries = history_fixture_entries(package_json);
     seed_catalog_history(&postgres, &[entries.0.clone(), entries.1.clone()]).await;
+    remove_durable_catalog_provider(
+        &postgres,
+        Some("tenant-a"),
+        Some("project-7"),
+        "ontology:interop",
+        None,
+        None,
+    )
+    .await
+    .unwrap();
 
     assert_catalog_history_contract(&postgres, &entries).await;
     drop(postgres);

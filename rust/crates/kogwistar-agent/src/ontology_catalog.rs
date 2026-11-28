@@ -321,6 +321,102 @@ impl OntologyCatalogProvider {
     }
 }
 
+/// Retire current durable entries for a provider while preserving revision history.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#remove_durable_catalog_provider; python=kogwistar/agent/catalog.py#DurableCatalogStore.remove_provider; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_history_matches_python_scope_and_acl_contract; python_test=tests/ontology/test_ontology_contracts.py#test_durable_catalog_history_keeps_acl_visible_revisions_after_provider_removal
+pub async fn remove_durable_catalog_provider<S>(
+    store: &S,
+    store_tenant_id: Option<&str>,
+    store_project_id: Option<&str>,
+    provider_id: &str,
+    provider_version: Option<&str>,
+    lifecycle_token: Option<&str>,
+) -> Result<Vec<String>, OntologyCatalogError>
+where
+    S: ProjectionReadStore + ProjectionWriteStore,
+{
+    let namespace = scoped_projection_namespace(store_tenant_id, store_project_id);
+    let rows = store.named_projections(&namespace).await?;
+    let entries = current_catalog_entries(&rows)?;
+    let removed: Vec<_> = entries
+        .into_iter()
+        .filter(|entry| {
+            entry.provider_id == provider_id
+                && provider_version.is_none_or(|version| entry.provider_version == version)
+                && lifecycle_token.is_none_or(|token| {
+                    entry
+                        .metadata
+                        .get("provider_lifecycle_token")
+                        .and_then(Value::as_str)
+                        == Some(token)
+                })
+        })
+        .collect();
+
+    for entry in &removed {
+        let pointer_key = catalog_current_key(&entry.logical_id);
+        if let Some(row) = store.named_projection(&namespace, &pointer_key).await? {
+            let mut payload = row.payload.clone();
+            payload.insert("record_kind".to_owned(), json!("catalog_current"));
+            payload.insert("logical_id".to_owned(), json!(entry.logical_id));
+            payload.insert("current_revision".to_owned(), Value::Null);
+            let projection = NamedProjectionWrite {
+                payload,
+                last_authoritative_seq: row.last_authoritative_seq.max(1),
+                last_materialized_seq: row.last_materialized_seq.max(1),
+                projection_schema_version: 1,
+                materialization_status: "retired".to_owned(),
+            };
+            if !store
+                .compare_and_swap_named_projection(
+                    &namespace,
+                    &pointer_key,
+                    Some(row.last_authoritative_seq),
+                    Some(row.last_materialized_seq),
+                    projection,
+                )
+                .await?
+            {
+                return Err(OntologyCatalogError::ConcurrentUpdate(
+                    entry.logical_id.clone(),
+                ));
+            }
+            continue;
+        }
+
+        if let Some(row) = store
+            .named_projection(&namespace, &entry.logical_id)
+            .await?
+        {
+            let mut payload = row.payload.clone();
+            payload.insert("entry".to_owned(), Value::Null);
+            let revision = row.last_authoritative_seq.max(1);
+            let projection = NamedProjectionWrite {
+                payload,
+                last_authoritative_seq: revision,
+                last_materialized_seq: revision,
+                projection_schema_version: 1,
+                materialization_status: "ready".to_owned(),
+            };
+            if !store
+                .compare_and_swap_named_projection(
+                    &namespace,
+                    &entry.logical_id,
+                    Some(row.last_authoritative_seq),
+                    Some(row.last_materialized_seq),
+                    projection,
+                )
+                .await?
+            {
+                return Err(OntologyCatalogError::ConcurrentUpdate(
+                    entry.logical_id.clone(),
+                ));
+            }
+        }
+    }
+
+    Ok(removed.into_iter().map(|entry| entry.logical_id).collect())
+}
+
 fn scoped_projection_namespace(tenant_id: Option<&str>, project_id: Option<&str>) -> String {
     fn component(value: Option<&str>) -> String {
         let Some(value) = value else {

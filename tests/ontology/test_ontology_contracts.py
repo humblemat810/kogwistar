@@ -433,6 +433,8 @@ def test_durable_catalog_history_keeps_acl_visible_revisions_after_provider_remo
     )
     catalog.upsert(first)
     catalog.upsert(second)
+    assert catalog.remove_provider(provider.provider_id, provider_version="0.9.0") == ()
+    assert catalog.remove_provider(provider.provider_id, lifecycle_token="stale") == ()
     assert catalog.remove_provider(provider.provider_id) == ("interop:Thing",)
 
     restarted = DurableCatalogStore(

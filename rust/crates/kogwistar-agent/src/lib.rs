@@ -29,7 +29,7 @@ pub use ontology_catalog::{
     CatalogSearchOptions, CatalogSearchResultV1, OntologyCatalogEntryV1, OntologyCatalogError,
     OntologyCatalogProvider, OntologyCatalogSearchResultV1, browse_durable_catalog_entries,
     group_tree_durable_catalog, history_durable_catalog_entries, rank_semantic_candidates,
-    search_catalog_entries, search_durable_catalog_entries,
+    remove_durable_catalog_provider, search_catalog_entries, search_durable_catalog_entries,
 };
 pub use profile::{AgentProfile, AgentWorkflowMode};
 pub use providers::{
