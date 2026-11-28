@@ -723,15 +723,13 @@ pub fn validate_ontology_payload(
     for id in property_ids {
         if let Some(OntologyDescriptorV1::Property { min_count, .. }) =
             properties.get(&qualify(package_id, id))
+            && *min_count > 0
+            && !object.contains_key(id)
+            && !object.contains_key(&qualify(package_id, id))
         {
-            if *min_count > 0
-                && !object.contains_key(id)
-                && !object.contains_key(&qualify(package_id, id))
-            {
-                return Err(OntologyContractError::Validation(format!(
-                    "required property is missing: {id}"
-                )));
-            }
+            return Err(OntologyContractError::Validation(format!(
+                "required property is missing: {id}"
+            )));
         }
     }
     Ok(())

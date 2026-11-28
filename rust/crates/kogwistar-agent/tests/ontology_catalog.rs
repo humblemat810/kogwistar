@@ -524,10 +524,10 @@ async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
 }
 
 #[tokio::test]
+#[ignore = "requires KOGWISTAR_TEST_PG_DSN"]
 async fn ontology_catalog_durable_search_uses_live_postgres_projection_store() {
-    let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") else {
-        return;
-    };
+    let dsn = std::env::var("KOGWISTAR_TEST_PG_DSN")
+        .expect("set KOGWISTAR_TEST_PG_DSN for live PostgreSQL test");
     let schema = disposable_postgres_schema();
     let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
     postgres.ensure_schema().await.unwrap();
@@ -687,26 +687,41 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
     );
     drop(reopened);
     std::fs::remove_file(database).unwrap();
+}
 
-    if let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") {
-        let schema = disposable_postgres_schema();
-        let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
-        postgres.ensure_schema().await.unwrap();
-        fixture_provider(package_json)
-            .ingest(&postgres)
-            .await
-            .unwrap();
-        let postgres_rows = postgres
-            .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
-            .await
-            .unwrap();
-        assert_eq!(
-            projection_signature(&postgres_rows),
-            projection_signature(&rows)
-        );
-        drop(postgres);
-        drop_postgres_schema(&dsn, &schema).await;
-    }
+#[tokio::test]
+#[ignore = "requires KOGWISTAR_TEST_PG_DSN"]
+async fn ontology_provider_ingest_matches_python_catalog_rows_on_live_postgres() {
+    let dsn = std::env::var("KOGWISTAR_TEST_PG_DSN")
+        .expect("set KOGWISTAR_TEST_PG_DSN for live PostgreSQL test");
+    let schema = disposable_postgres_schema();
+    let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+    postgres.ensure_schema().await.unwrap();
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let expected_store = InMemoryStore::default();
+    fixture_provider(package_json)
+        .ingest(&expected_store)
+        .await
+        .unwrap();
+    let expected_rows = expected_store
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
+    fixture_provider(package_json)
+        .ingest(&postgres)
+        .await
+        .unwrap();
+    let postgres_rows = postgres
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
+    assert_eq!(
+        projection_signature(&postgres_rows),
+        projection_signature(&expected_rows)
+    );
+    drop(postgres);
+    drop_postgres_schema(&dsn, &schema).await;
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_is_idempotent_and_scope_isolated
@@ -773,35 +788,41 @@ async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
             format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
         assert_eq!(sqlite.named_projections(&namespace).await.unwrap().len(), 6);
     }
+}
 
-    if let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") {
-        let schema = disposable_postgres_schema();
-        let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
-        postgres.ensure_schema().await.unwrap();
-        let postgres_provider = fixture_provider(package_json);
-        postgres_provider.ingest(&postgres).await.unwrap();
-        postgres_provider.ingest(&postgres).await.unwrap();
-        for (tenant_id, project_id) in [
-            ("tenant-a", "project-7"),
-            ("tenant-b", "project-7"),
-            ("tenant-a", "project-8"),
-        ] {
-            let scoped = OntologyCatalogProvider::new(
-                OntologyPackageV1::from_json(package_json).unwrap(),
-                Some(tenant_id.to_owned()),
-                Some(project_id.to_owned()),
-            );
-            if tenant_id != "tenant-a" || project_id != "project-7" {
-                scoped.ingest(&postgres).await.unwrap();
-            }
-            let namespace =
-                format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
-            assert_eq!(
-                postgres.named_projections(&namespace).await.unwrap().len(),
-                6
-            );
+#[tokio::test]
+#[ignore = "requires KOGWISTAR_TEST_PG_DSN"]
+async fn ontology_provider_ingest_is_idempotent_and_scope_isolated_on_live_postgres() {
+    let dsn = std::env::var("KOGWISTAR_TEST_PG_DSN")
+        .expect("set KOGWISTAR_TEST_PG_DSN for live PostgreSQL test");
+    let schema = disposable_postgres_schema();
+    let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+    postgres.ensure_schema().await.unwrap();
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let provider = fixture_provider(package_json);
+    provider.ingest(&postgres).await.unwrap();
+    provider.ingest(&postgres).await.unwrap();
+    for (tenant_id, project_id) in [
+        ("tenant-a", "project-7"),
+        ("tenant-b", "project-7"),
+        ("tenant-a", "project-8"),
+    ] {
+        let scoped = OntologyCatalogProvider::new(
+            OntologyPackageV1::from_json(package_json).unwrap(),
+            Some(tenant_id.to_owned()),
+            Some(project_id.to_owned()),
+        );
+        if tenant_id != "tenant-a" || project_id != "project-7" {
+            scoped.ingest(&postgres).await.unwrap();
         }
-        drop(postgres);
-        drop_postgres_schema(&dsn, &schema).await;
+        let namespace =
+            format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
+        assert_eq!(
+            postgres.named_projections(&namespace).await.unwrap().len(),
+            6
+        );
     }
+    drop(postgres);
+    drop_postgres_schema(&dsn, &schema).await;
 }

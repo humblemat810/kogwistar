@@ -12,6 +12,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
+pub type CatalogSemanticRanker =
+    dyn Fn(&str, &[OntologyCatalogEntryV1]) -> Result<BTreeMap<String, f64>, String>;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct OntologyCatalogEntryV1 {
     pub logical_id: String,
@@ -463,9 +466,7 @@ pub fn search_catalog_entries<Acl>(
     query: &str,
     options: &CatalogSearchOptions<'_>,
     acl: &Acl,
-    semantic_ranker: Option<
-        &dyn Fn(&str, &[OntologyCatalogEntryV1]) -> Result<BTreeMap<String, f64>, String>,
-    >,
+    semantic_ranker: Option<&CatalogSemanticRanker>,
 ) -> Vec<CatalogSearchResultV1>
 where
     Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
@@ -484,30 +485,30 @@ where
         .cloned()
         .collect();
 
-    if options.mode == CatalogSearchMode::Semantic {
-        if let Some(ranker) = semantic_ranker {
-            let candidates: Vec<_> = visible
-                .iter()
-                .filter(|entry| entry.semantic_ready)
-                .cloned()
-                .collect();
-            if let Ok(scores) = ranker(&query, &candidates) {
-                let mut ranked: Vec<_> = candidates
-                    .into_iter()
-                    .filter_map(|entry| {
-                        let score = scores.get(&entry.logical_id).copied()?;
-                        (score.is_finite() && score > 0.0).then_some(CatalogSearchResultV1 {
-                            entry,
-                            score,
-                            match_kind: "semantic".to_owned(),
-                        })
+    if options.mode == CatalogSearchMode::Semantic
+        && let Some(ranker) = semantic_ranker
+    {
+        let candidates: Vec<_> = visible
+            .iter()
+            .filter(|entry| entry.semantic_ready)
+            .cloned()
+            .collect();
+        if let Ok(scores) = ranker(&query, &candidates) {
+            let mut ranked: Vec<_> = candidates
+                .into_iter()
+                .filter_map(|entry| {
+                    let score = scores.get(&entry.logical_id).copied()?;
+                    (score.is_finite() && score > 0.0).then_some(CatalogSearchResultV1 {
+                        entry,
+                        score,
+                        match_kind: "semantic".to_owned(),
                     })
-                    .collect();
-                if !ranked.is_empty() {
-                    sort_catalog_results(&mut ranked);
-                    ranked.truncate(options.limit);
-                    return ranked;
-                }
+                })
+                .collect();
+            if !ranked.is_empty() {
+                sort_catalog_results(&mut ranked);
+                ranked.truncate(options.limit);
+                return ranked;
             }
         }
     }
@@ -601,9 +602,7 @@ pub async fn search_durable_catalog_entries<S, Acl>(
     store_project_id: Option<&str>,
     options: &CatalogSearchOptions<'_>,
     acl: &Acl,
-    semantic_ranker: Option<
-        &dyn Fn(&str, &[OntologyCatalogEntryV1]) -> Result<BTreeMap<String, f64>, String>,
-    >,
+    semantic_ranker: Option<&CatalogSemanticRanker>,
 ) -> Result<Vec<CatalogSearchResultV1>, OntologyCatalogError>
 where
     S: ProjectionReadStore,
@@ -667,7 +666,7 @@ where
                 expected_project,
                 options.acl_enabled,
                 acl,
-            ) && group_id.map_or(true, |group| entry.group_ids.iter().any(|id| id == group))
+            ) && group_id.is_none_or(|group| entry.group_ids.iter().any(|id| id == group))
         })
         .collect();
     entries.sort_by(|left, right| left.logical_id.cmp(&right.logical_id));
@@ -713,7 +712,7 @@ where
         };
         let group: CatalogGroupV1 = serde_json::from_value(value.clone())?;
         if catalog_group_visible(&group, options, expected_tenant, expected_project, acl)
-            && root_id.map_or(true, |root| {
+            && root_id.is_none_or(|root| {
                 group.group_id == root || group.parent_ids.iter().any(|parent| parent == root)
             })
         {
@@ -781,13 +780,14 @@ fn current_catalog_entries(
                 legacy_current.insert(logical_id, entry);
             }
         }
-        if record_kind == Some("catalog_current") && row.materialization_status != "retired" {
-            if let (Some(logical_id), Some(revision)) = (
+        if record_kind == Some("catalog_current")
+            && row.materialization_status != "retired"
+            && let (Some(logical_id), Some(revision)) = (
                 payload.get("logical_id").and_then(Value::as_str),
                 payload.get("current_revision").and_then(Value::as_i64),
-            ) {
-                current_pointers.insert(logical_id.to_owned(), revision);
-            }
+            )
+        {
+            current_pointers.insert(logical_id.to_owned(), revision);
         }
     }
 

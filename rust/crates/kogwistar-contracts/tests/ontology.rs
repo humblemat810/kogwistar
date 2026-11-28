@@ -59,7 +59,7 @@ fn ontology_package_rejects_bad_digest_unknown_fields_and_duplicate_descriptors(
 // Python: tests/ontology/test_ontology_contracts.py::test_composition_is_order_independent_and_validates_payload_and_roles
 fn ontology_composition_is_input_order_independent_and_checks_references() {
     let package = OntologyPackageV1::from_json(PACKAGE).unwrap();
-    let first = compose_ontology_packages(&[package.clone()], &["interop"]).unwrap();
+    let first = compose_ontology_packages(std::slice::from_ref(&package), &["interop"]).unwrap();
     let second = compose_ontology_packages(&[package], &[]).unwrap();
     assert_eq!(first.composition_sha256, second.composition_sha256);
     assert!(first.get("interop:Thing").is_some());

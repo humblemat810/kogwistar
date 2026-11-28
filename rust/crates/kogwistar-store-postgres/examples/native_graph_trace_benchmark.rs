@@ -100,16 +100,29 @@ fn validate_trace_document(trace: &Value) -> Result<(), String> {
     Ok(())
 }
 
-async fn write_trace_entity(
-    uow: &mut PostgresUnitOfWork<'_>,
-    scope: &GraphScope,
-    trace_id: &str,
-    kind: &str,
-    table: &str,
-    payload: &Value,
+struct TraceEntityWrite<'a> {
+    scope: &'a GraphScope,
+    trace_id: &'a str,
+    kind: &'a str,
+    table: &'a str,
+    payload: &'a Value,
     vector: Option<Vec<f32>>,
     embedding_dim: usize,
+}
+
+async fn write_trace_entity(
+    uow: &mut PostgresUnitOfWork<'_>,
+    write: TraceEntityWrite<'_>,
 ) -> Result<(), PostgresStoreError> {
+    let TraceEntityWrite {
+        scope,
+        trace_id,
+        kind,
+        table,
+        payload,
+        vector,
+        embedding_dim,
+    } = write;
     let id = payload["id"].as_str().expect("trace payload id validated");
     let metadata = payload["metadata"].as_object().cloned().unwrap_or_default();
     let payload_json = serde_json::to_string(payload)
@@ -223,13 +236,15 @@ async fn execute_trace(store: &PostgresStore, trace: &Value) -> BenchResult<Valu
             Box::pin(async move {
                 write_trace_entity(
                     uow,
-                    &root_scope,
-                    &root_trace_id,
-                    "node",
-                    "gke_nodes",
-                    &root_for_write,
-                    None,
-                    dimension,
+                    TraceEntityWrite {
+                        scope: &root_scope,
+                        trace_id: &root_trace_id,
+                        kind: "node",
+                        table: "gke_nodes",
+                        payload: &root_for_write,
+                        vector: None,
+                        embedding_dim: dimension,
+                    },
                 )
                 .await
             })
@@ -267,24 +282,28 @@ async fn execute_trace(store: &PostgresStore, trace: &Value) -> BenchResult<Valu
                         Box::pin(async move {
                             write_trace_entity(
                                 uow,
-                                &write_scope,
-                                &write_trace_id,
-                                "node",
-                                "gke_nodes",
-                                &node_payload,
-                                Some(vector.clone()),
-                                dimension,
+                                TraceEntityWrite {
+                                    scope: &write_scope,
+                                    trace_id: &write_trace_id,
+                                    kind: "node",
+                                    table: "gke_nodes",
+                                    payload: &node_payload,
+                                    vector: Some(vector.clone()),
+                                    embedding_dim: dimension,
+                                },
                             )
                             .await?;
                             write_trace_entity(
                                 uow,
-                                &write_scope,
-                                &write_trace_id,
-                                "edge",
-                                "gke_edges",
-                                &edge_payload,
-                                Some(vector),
-                                dimension,
+                                TraceEntityWrite {
+                                    scope: &write_scope,
+                                    trace_id: &write_trace_id,
+                                    kind: "edge",
+                                    table: "gke_edges",
+                                    payload: &edge_payload,
+                                    vector: Some(vector),
+                                    embedding_dim: dimension,
+                                },
                             )
                             .await
                         })

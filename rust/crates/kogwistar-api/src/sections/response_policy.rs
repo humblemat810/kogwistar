@@ -1689,10 +1689,10 @@ fn validate_graph_multimodal_span(value: &Value) -> Result<(), String> {
         return Err("multimodal schema_version must be 1".to_owned());
     }
     for name in ["source_namespace", "resource_id", "resource_revision_id"] {
-        if !span
+        if span
             .get(name)
             .and_then(Value::as_str)
-            .is_some_and(|value| !value.is_empty())
+            .is_none_or(|value| value.is_empty())
         {
             return Err(format!("multimodal {name} must be a non-empty string"));
         }
@@ -1733,14 +1733,14 @@ fn validate_graph_multimodal_span(value: &Value) -> Result<(), String> {
         "text_range" => {
             let start = integer("start_char");
             let end = integer("end_char");
-            if !start.is_some_and(|value| value >= 0)
-                || !end.zip(start).is_some_and(|(end, start)| end > start)
+            if start.is_none_or(|value| value < 0)
+                || end.zip(start).is_none_or(|(end, start)| end <= start)
             {
                 return Err("multimodal text range bounds are invalid".to_owned());
             }
             if locator.get("page_number").is_some_and(|value| {
                 !value.is_null()
-                    && !graph_pointer_integer(value).is_some_and(|page| page > 0)
+                    && graph_pointer_integer(value).is_none_or(|page| page <= 0)
             }) {
                 return Err("multimodal text range page_number must be positive".to_owned());
             }
@@ -1748,8 +1748,8 @@ fn validate_graph_multimodal_span(value: &Value) -> Result<(), String> {
         "temporal_interval" => {
             let start = integer("start_ms");
             let end = integer("end_ms");
-            if !start.is_some_and(|value| value >= 0)
-                || !end.zip(start).is_some_and(|(end, start)| end > start)
+            if start.is_none_or(|value| value < 0)
+                || end.zip(start).is_none_or(|(end, start)| end <= start)
             {
                 return Err("multimodal temporal interval bounds are invalid".to_owned());
             }
@@ -1796,13 +1796,13 @@ fn validate_graph_multimodal_span(value: &Value) -> Result<(), String> {
                 .get("manifest_schema_version")
                 .map(graph_pointer_integer)
                 .unwrap_or(Some(1));
-            if !start.is_some_and(|value| value >= 0)
-                || !end.zip(start).is_some_and(|(end, start)| end > start)
-                || !manifest_schema_version.is_some_and(|version| version >= 1)
-                || !locator
+            if start.is_none_or(|value| value < 0)
+                || end.zip(start).is_none_or(|(end, start)| end <= start)
+                || manifest_schema_version.is_none_or(|version| version < 1)
+                || locator
                     .get("track_manifest_ref")
                     .and_then(Value::as_str)
-                    .is_some_and(|value| !value.is_empty())
+                    .is_none_or(|value| value.is_empty())
                 || manifest_digest.len() != 64
                 || !manifest_digest.bytes().all(|byte| byte.is_ascii_hexdigit())
             {

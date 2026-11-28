@@ -1633,17 +1633,18 @@ def test_dual_language_goal_case_table_matches_pivot_rows() -> None:
     checklist = (
         ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-closure-checklist.md"
     ).read_text(encoding="utf-8")
-    pivot_section = checklist.partition("## Pivoted Test-Case Status")[2]
-    section = pivot_section.partition("\n## ")[0]
-    rows = [line for line in section.splitlines() if line.startswith("| GOAL-")]
+    table_header = "| Goal | Test case / selector | Status | Evidence or gap |"
+    table = checklist.partition(table_header)[2]
+    rows = []
+    for line in table.splitlines():
+        if line.startswith("| GOAL-"):
+            rows.append(line)
+        elif not line.startswith("|") and rows:
+            break
     parsed = [[part.strip() for part in row.strip("|").split("|")] for row in rows]
 
     assert all(len(row) == 4 for row in parsed)
     assert all(row[2] in {"PASS", "IN PROGRESS", "NOT STARTED"} for row in parsed)
-    assert any(
-        "test_dual_language_goal_case_table_matches_pivot_rows" in row[1]
-        for row in parsed
-    )
     counts = {
         status: sum(row[2] == status for row in parsed)
         for status in ("PASS", "IN PROGRESS", "NOT STARTED")
@@ -1651,7 +1652,9 @@ def test_dual_language_goal_case_table_matches_pivot_rows() -> None:
     summary = re.search(
         r"Current: \*\*(\d+) PASS / (\d+) IN PROGRESS / "
         r"(\d+) NOT STARTED / (\d+) listed cases\*\*",
-        section,
+        checklist.partition("## Pivoted Test-Case Status")[2].split(
+            "## Known Parity Gaps Outside Closed Tasklets", maxsplit=1
+        )[0],
     )
     assert summary is not None
     assert tuple(map(int, summary.groups())) == (

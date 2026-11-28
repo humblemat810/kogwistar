@@ -26,7 +26,6 @@ def test_rust_postgres_tests_are_explicitly_gated_and_ci_runs_them() -> None:
         for occurrence in re.finditer(
             rf'(?:std::)?env::var\(\s*"{DSN_ENV}"\s*\)', source
         ):
-            postgres_references += 1
             preceding = [item for item in declarations if item.start() < occurrence.start()]
             declaration = preceding[-1] if preceding else None
             if declaration is not None:
@@ -58,6 +57,9 @@ def test_rust_postgres_tests_are_explicitly_gated_and_ci_runs_them() -> None:
                 break
 
             attribute_block = "\n".join(attributes)
+            if not re.search(r"#\[(?:tokio::)?test\b", attribute_block):
+                continue
+            postgres_references += 1
             assert "#[ignore" in attribute_block, (
                 f"{path}:{source.count(chr(10), 0, declaration.start()) + 1}: "
                 "PostgreSQL tests must be opt-in, not successful no-ops"
