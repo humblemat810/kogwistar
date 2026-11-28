@@ -12,6 +12,7 @@ pub(super) struct InMemoryGraphApplicationService {
     pub(super) transient_run_deltas: crate::transient_deltas::TransientRunDeltas,
     pub(super) search_index_fts: Option<Arc<Mutex<rusqlite::Connection>>>,
     pub(super) owner_auth_store: Option<AuthStore>,
+    pub(super) change_events: crate::change_events::ChangeEventPublisher,
 }
 
 #[derive(Clone)]
@@ -35,6 +36,7 @@ impl Default for InMemoryGraphApplicationService {
             transient_run_deltas: crate::transient_deltas::TransientRunDeltas::default(),
             search_index_fts: None,
             owner_auth_store: None,
+            change_events: crate::change_events::ChangeEventPublisher::from_env(),
         }
     }
 }

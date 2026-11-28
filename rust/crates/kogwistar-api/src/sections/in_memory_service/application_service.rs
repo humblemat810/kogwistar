@@ -595,6 +595,7 @@ impl InMemoryGraphApplicationService {
             Ok(prepared) => prepared,
             Err(response) => return response,
         };
+        let graph_type = prepared.write.scope.graph_space.clone();
         let write =
             match embed_document_projection(prepared.write, self.embedding_provider.as_deref())
                 .await
@@ -609,7 +610,19 @@ impl InMemoryGraphApplicationService {
                 }
             };
         match self.store.upsert_document_projection(write).await {
-            Ok(()) => json_effect(StatusCode::OK, json!({"status": "ok"})),
+            Ok(()) => {
+                self.change_events.publish(
+                    "doc.upsert",
+                    prepared.change_payload,
+                    json!({
+                        "kind": "doc_node",
+                        "id": prepared.doc_id,
+                        "kg_graph_type": graph_type,
+                        "url": null
+                    }),
+                );
+                json_effect(StatusCode::OK, json!({"status": "ok"}))
+            }
             Err(error) => effect_error(
                 StatusCode::CONFLICT,
                 "KOGWISTAR_DOCUMENT_PROJECTION_FAILED",

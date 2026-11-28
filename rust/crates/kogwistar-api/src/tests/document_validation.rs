@@ -549,8 +549,25 @@
 
     #[tokio::test]
     async fn in_memory_document_upsert_matches_shared_contract_and_write_scope() {
-        let service = InMemoryGraphApplicationService::default();
+        let mut service = InMemoryGraphApplicationService::default();
         assert!(service.supports_http_operation("POST", "/api/document"));
+        let (change_sender, mut change_events) = tokio::sync::mpsc::unbounded_channel();
+        let change_app = Router::new().route(
+            "/ingest",
+            post(move |Json(event): Json<Value>| async move {
+                let _ = change_sender.send(event);
+                StatusCode::OK
+            }),
+        );
+        let change_listener = bind_reachable_loopback_listener().await;
+        let change_endpoint = format!("http://{}", change_listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            axum::serve(change_listener, change_app).await.unwrap();
+        });
+        service.change_events = crate::change_events::ChangeEventPublisher::new(
+            Some(change_endpoint),
+            4,
+        );
         let fixture: Value = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../contracts/golden/document-upsert-http-v1.json"
@@ -623,6 +640,18 @@
             .unwrap(),
             fixture["success_response"]
         );
+        let event = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            change_events.recv(),
+        )
+        .await
+        .expect("in-memory document event delivery should be bounded")
+        .expect("successful in-memory upsert should publish a document event");
+        assert_eq!(event["op"], "doc.upsert");
+        assert_eq!(event["entity"]["id"], "memory-ocr-doc");
+        assert_eq!(event["entity"]["kg_graph_type"], "knowledge");
+        assert_eq!(event["payload"]["type"], "ocr_document");
+        assert_eq!(event["payload"]["source_map"]["p1_c0"]["text"], "Memory source");
 
         let scope = GraphScope {
             namespace: "docs".to_owned(),
@@ -697,6 +726,12 @@
         .await
         .unwrap();
         assert_eq!(denied.status().as_u16(), StatusCode::FORBIDDEN.as_u16());
+        assert!(tokio::time::timeout(
+            std::time::Duration::from_millis(100),
+            change_events.recv()
+        )
+        .await
+        .is_err(), "denied in-memory document write must not publish a change event");
         assert!(DocumentStore::document_projection_ids(
             &service.store,
             scope,
