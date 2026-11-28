@@ -80,6 +80,15 @@ def test_custom_embedder(tmp_path, backend_kind):
         abs(actual - expected) < 1e-4
         for actual, expected in zip(ocr_result["embeddings"][0], expected_ocr_embedding)
     )
+    if backend_kind == "chroma":
+        retrieved_ocr = eng.backend.document_query(
+            query_embeddings=[expected_ocr_embedding],
+            n_results=1,
+            include=["documents", "metadatas"],
+        )
+        assert retrieved_ocr["ids"][0] == [ocr_document.id]
+        assert retrieved_ocr["documents"][0] == [str(ocr_document.content)]
+        assert retrieved_ocr["metadatas"][0][0]["type"] == "ocr_document"
 
     node = Node(
         label="X",
