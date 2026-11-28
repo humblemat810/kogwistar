@@ -81,6 +81,25 @@ fn ontology_package_trims_identifiers_and_references_before_digest_validation() 
 }
 
 #[test]
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-contracts/src/ontology.rs#valid_semver; python=kogwistar/ontology/models.py#OntologyPackageManifest._version; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-contracts/tests/ontology.rs#ontology_package_rejects_versions_outside_python_semver_regex; python_test=tests/ontology/test_ontology_contracts.py#test_semver_validation_rejects_suffixes_python_regex_disallows
+fn ontology_package_rejects_versions_outside_python_semver_regex() {
+    for version in ["1.2.3-", "1.2.3+", "1.2.3-alpha+build"] {
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../contracts/ontology/fixtures/ontology-package-v1.json"
+        ))
+        .unwrap();
+        value["manifest"]["version"] = json!(version);
+        let error = OntologyPackageV1::from_value(value)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("invalid manifest fields"),
+            "version {version}: {error}"
+        );
+    }
+}
+
+#[test]
 // Python: tests/ontology/test_ontology_contracts.py::test_bad_digest_is_rejected
 fn ontology_package_rejects_bad_digest_unknown_fields_and_duplicate_descriptors() {
     let mut bad_digest: Value = serde_json::from_str(PACKAGE).unwrap();

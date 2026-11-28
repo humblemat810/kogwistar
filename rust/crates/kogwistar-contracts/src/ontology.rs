@@ -458,19 +458,21 @@ fn valid_reference(value: &str) -> bool {
 }
 
 fn valid_semver(value: &str) -> bool {
-    let mut base = value
-        .split(['-', '+'])
-        .next()
-        .unwrap_or_default()
-        .split('.');
-    let numbers: Vec<_> = base.by_ref().collect();
+    let (core, suffix) = match value.find(['-', '+']) {
+        Some(index) => (&value[..index], Some(&value[index + 1..])),
+        None => (value, None),
+    };
+    let numbers: Vec<_> = core.split('.').collect();
     numbers.len() == 3
         && numbers
             .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        && suffix.is_none_or(|suffix| {
+            !suffix.is_empty()
+                && suffix
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+        })
 }
 
 fn valid_sha256(value: &str) -> bool {

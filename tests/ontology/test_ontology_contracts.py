@@ -149,6 +149,16 @@ def test_bad_digest_is_rejected() -> None:
         OntologyPackage.model_validate(payload)
 
 
+@pytest.mark.parametrize("version", ["1.2.3-", "1.2.3+", "1.2.3-alpha+build"])
+def test_semver_validation_rejects_suffixes_python_regex_disallows(version: str) -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+    payload["manifest"]["version"] = version
+
+    with pytest.raises(ValueError, match="version must be a semantic version"):
+        OntologyPackage.model_validate(payload)
+
+
 def test_composition_is_order_independent_and_validates_payload_and_roles() -> None:
     package = _package()
     first = compose_ontology_packages([package])
