@@ -180,6 +180,14 @@ fn ontology_payload_validation_enforces_required_type_and_extra_properties() {
     let view = compose_ontology_packages(&[package], &[]).unwrap();
     validate_ontology_payload(&view, "interop:Thing", &json!({"name": "node"})).unwrap();
     assert!(validate_ontology_payload(&view, "interop:Thing", &json!({})).is_err());
+    let qualified_required_key =
+        validate_ontology_payload(&view, "interop:Thing", &json!({"interop:name": "node"}));
+    assert!(
+        qualified_required_key
+            .unwrap_err()
+            .to_string()
+            .contains("required property is missing: name")
+    );
     assert!(validate_ontology_payload(&view, "interop:Thing", &json!({"name": 42})).is_err());
     assert!(
         validate_ontology_payload(

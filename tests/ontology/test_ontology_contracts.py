@@ -210,6 +210,12 @@ def test_validation_rejects_missing_required_payload_and_bad_role() -> None:
 
     with pytest.raises(OntologyValidationError, match="required property"):
         validate_payload(view, class_id="communication:Message", payload={"subject": "Only"})
+    with pytest.raises(OntologyValidationError, match="required property is missing: subject"):
+        validate_payload(
+            view,
+            class_id="communication:Message",
+            payload={"communication:subject": "Status", "body": "Ready"},
+        )
     with pytest.raises(OntologyValidationError, match="invalid target kind"):
         validate_edge_roles(
             view,
