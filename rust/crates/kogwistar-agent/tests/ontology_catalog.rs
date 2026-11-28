@@ -1,6 +1,6 @@
 use kogwistar_agent::{OntologyCatalogEntryV1, OntologyCatalogProvider, rank_semantic_candidates};
 use kogwistar_contracts::OntologyPackageV1;
-use kogwistar_store::ProjectionReadStore;
+use kogwistar_store::{NamedProjection, ProjectionReadStore};
 use kogwistar_store_memory::InMemoryStore;
 use kogwistar_store_postgres::PostgresStore;
 use kogwistar_store_sqlite::SqliteStore;
@@ -13,6 +13,24 @@ fn fixture_provider(package_json: &str) -> OntologyCatalogProvider {
         Some("tenant-a".to_owned()),
         Some("project-7".to_owned()),
     )
+}
+
+fn projection_signature(rows: &[NamedProjection]) -> BTreeMap<String, serde_json::Value> {
+    rows.iter()
+        .map(|row| {
+            (
+                row.key.clone(),
+                serde_json::json!({
+                    "namespace": row.namespace,
+                    "payload": row.payload,
+                    "last_authoritative_seq": row.last_authoritative_seq,
+                    "last_materialized_seq": row.last_materialized_seq,
+                    "projection_schema_version": row.projection_schema_version,
+                    "materialization_status": row.materialization_status,
+                }),
+            )
+        })
+        .collect()
 }
 
 fn disposable_postgres_schema() -> String {
@@ -152,15 +170,19 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
         .await
         .unwrap();
     assert_eq!(sqlite_rows.len(), 6);
+    assert_eq!(
+        projection_signature(&sqlite_rows),
+        projection_signature(&rows)
+    );
     drop(sqlite);
     let reopened = SqliteStore::open(&database).unwrap();
+    let reopened_rows = reopened
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
     assert_eq!(
-        reopened
-            .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
-            .await
-            .unwrap()
-            .len(),
-        6
+        projection_signature(&reopened_rows),
+        projection_signature(&rows)
     );
     drop(reopened);
     std::fs::remove_file(database).unwrap();
@@ -173,13 +195,13 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
             .ingest(&postgres)
             .await
             .unwrap();
+        let postgres_rows = postgres
+            .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+            .await
+            .unwrap();
         assert_eq!(
-            postgres
-                .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
-                .await
-                .unwrap()
-                .len(),
-            6
+            projection_signature(&postgres_rows),
+            projection_signature(&rows)
         );
         drop(postgres);
         drop_postgres_schema(&dsn, &schema).await;
