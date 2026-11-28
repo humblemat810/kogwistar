@@ -38,6 +38,49 @@ fn python_ontology_package_fixture_round_trips_with_same_digest() {
 }
 
 #[test]
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-contracts/src/ontology.rs#normalize_python_fields; python=kogwistar/ontology/models.py#_validate_identifier; fixture=contracts/ontology/fixtures/ontology-dependent-v1.json; rust_test=rust/crates/kogwistar-contracts/tests/ontology.rs#ontology_package_trims_identifiers_and_references_before_digest_validation; python_test=tests/ontology/test_ontology_contracts.py#test_package_identifiers_and_references_are_trimmed_before_digest_validation
+fn ontology_package_trims_identifiers_and_references_before_digest_validation() {
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../../contracts/ontology/fixtures/ontology-dependent-v1.json"
+    ))
+    .unwrap();
+    value["manifest"]["ontology_id"] = json!(" dependent ");
+    value["manifest"]["version"] = json!(" 1.0.0 ");
+    for imported in value["manifest"]["imports"].as_array_mut().unwrap() {
+        imported["ontology_id"] = json!(format!(" {} ", imported["ontology_id"].as_str().unwrap()));
+        imported["version"] = json!(format!(" {} ", imported["version"].as_str().unwrap()));
+    }
+    for descriptor in value["descriptors"].as_array_mut().unwrap() {
+        let descriptor_id = descriptor["descriptor_id"].as_str().unwrap();
+        descriptor["descriptor_id"] = json!(format!(" {descriptor_id} "));
+        match descriptor["kind"].as_str().unwrap() {
+            "ontology_class" => {
+                for property_id in descriptor["property_ids"].as_array_mut().unwrap() {
+                    *property_id = json!(format!(" {} ", property_id.as_str().unwrap()));
+                }
+            }
+            "ontology_edge_shape" => {
+                for role in descriptor["roles"].as_array_mut().unwrap() {
+                    role["role_id"] = json!(format!(" {} ", role["role_id"].as_str().unwrap()));
+                    for class_id in role["allowed_class_ids"].as_array_mut().unwrap() {
+                        *class_id = json!(format!(" {} ", class_id.as_str().unwrap()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let package = OntologyPackageV1::from_value(value).expect("Python-normalized package parses");
+    assert_eq!(package.manifest.ontology_id, "dependent");
+    assert_eq!(package.manifest.version, "1.0.0");
+    assert_eq!(
+        package.content_digest().unwrap(),
+        package.manifest.content_sha256
+    );
+}
+
+#[test]
 // Python: tests/ontology/test_ontology_contracts.py::test_bad_digest_is_rejected
 fn ontology_package_rejects_bad_digest_unknown_fields_and_duplicate_descriptors() {
     let mut bad_digest: Value = serde_json::from_str(PACKAGE).unwrap();

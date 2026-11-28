@@ -171,9 +171,59 @@ impl OntologyPackageV1 {
     }
 
     pub fn from_value(value: Value) -> Result<Self, OntologyContractError> {
-        let package: Self = serde_json::from_value(value)?;
+        let mut package: Self = serde_json::from_value(value)?;
+        package.normalize_python_fields();
         package.validate()?;
         Ok(package)
+    }
+
+    fn normalize_python_fields(&mut self) {
+        self.manifest.ontology_id = self.manifest.ontology_id.trim().to_owned();
+        self.manifest.version = self.manifest.version.trim().to_owned();
+        for import in &mut self.manifest.imports {
+            import.ontology_id = import.ontology_id.trim().to_owned();
+            import.version = import.version.trim().to_owned();
+        }
+        for descriptor in &mut self.descriptors {
+            match descriptor {
+                OntologyDescriptorV1::Property { descriptor_id, .. } => {
+                    trim_field(descriptor_id);
+                }
+                OntologyDescriptorV1::Class {
+                    descriptor_id,
+                    property_ids,
+                    ..
+                } => {
+                    trim_field(descriptor_id);
+                    trim_fields(property_ids);
+                }
+                OntologyDescriptorV1::Relation {
+                    descriptor_id,
+                    source_class_ids,
+                    target_class_ids,
+                    ..
+                } => {
+                    trim_field(descriptor_id);
+                    trim_fields(source_class_ids);
+                    trim_fields(target_class_ids);
+                }
+                OntologyDescriptorV1::EdgeShape {
+                    descriptor_id,
+                    relation_id,
+                    roles,
+                    ..
+                } => {
+                    trim_field(descriptor_id);
+                    if let Some(relation_id) = relation_id {
+                        trim_field(relation_id);
+                    }
+                    for role in roles {
+                        trim_field(&mut role.role_id);
+                        trim_fields(&mut role.allowed_class_ids);
+                    }
+                }
+            }
+        }
     }
 
     pub fn identity(&self) -> OntologyImportV1 {
@@ -263,6 +313,16 @@ impl OntologyPackageV1 {
             )));
         }
         Ok(())
+    }
+}
+
+fn trim_field(value: &mut String) {
+    *value = value.trim().to_owned();
+}
+
+fn trim_fields(values: &mut [String]) {
+    for value in values {
+        trim_field(value);
     }
 }
 

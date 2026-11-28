@@ -101,6 +101,45 @@ def test_package_digest_is_stable_and_json_round_trips() -> None:
     assert loaded.content_digest() == package.manifest.content_sha256
 
 
+def test_package_identifiers_and_references_are_trimmed_before_digest_validation() -> None:
+    fixture_path = (
+        Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-dependent-v1.json"
+    )
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    payload = package.model_dump(mode="json")
+    payload["manifest"]["ontology_id"] = " dependent "
+    payload["manifest"]["version"] = " 1.0.0 "
+    for imported in payload["manifest"]["imports"]:
+        imported["ontology_id"] = f" {imported['ontology_id']} "
+        imported["version"] = f" {imported['version']} "
+    for descriptor in payload["descriptors"]:
+        descriptor["descriptor_id"] = f" {descriptor['descriptor_id']} "
+        if descriptor["kind"] == "ontology_class":
+            descriptor["property_ids"] = [f" {value} " for value in descriptor["property_ids"]]
+        elif descriptor["kind"] == "ontology_relation":
+            descriptor["source_class_ids"] = [
+                f" {value} " for value in descriptor["source_class_ids"]
+            ]
+            descriptor["target_class_ids"] = [
+                f" {value} " for value in descriptor["target_class_ids"]
+            ]
+        elif descriptor["kind"] == "ontology_edge_shape":
+            for role in descriptor["roles"]:
+                role["role_id"] = f" {role['role_id']} "
+                role["allowed_class_ids"] = [
+                    f" {value} " for value in role["allowed_class_ids"]
+                ]
+            if descriptor["relation_id"] is not None:
+                descriptor["relation_id"] = f" {descriptor['relation_id']} "
+
+    loaded = OntologyPackage.model_validate(payload)
+
+    assert loaded == package
+    assert loaded.manifest.content_sha256 == package.manifest.content_sha256
+
+
 def test_bad_digest_is_rejected() -> None:
     package = _package()
     payload = package.model_dump(mode="json")
