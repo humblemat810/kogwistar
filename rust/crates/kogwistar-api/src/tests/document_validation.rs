@@ -549,7 +549,51 @@
 
     #[tokio::test]
     async fn in_memory_document_upsert_matches_shared_contract_and_write_scope() {
-        let mut service = InMemoryGraphApplicationService::default();
+        struct OcrEmbeddingProvider {
+            profile: kogwistar_engine::embedding::EmbeddingProfile,
+        }
+
+        impl kogwistar_engine::embedding::EmbeddingProvider for OcrEmbeddingProvider {
+            fn profile(&self) -> &kogwistar_engine::embedding::EmbeddingProfile {
+                &self.profile
+            }
+
+            fn embed<'a>(
+                &'a self,
+                texts: &'a [String],
+            ) -> kogwistar_engine::embedding::EmbeddingFuture<'a> {
+                let vectors = texts
+                    .iter()
+                    .map(|text| {
+                        vec![
+                            text.chars().count() as f64,
+                            text.matches(' ').count() as f64,
+                        ]
+                    })
+                    .collect();
+                Box::pin(async move { Ok(vectors) })
+            }
+        }
+
+        let mut service = InMemoryGraphApplicationService::default().with_embedding_provider(
+            Arc::new(OcrEmbeddingProvider {
+                profile: kogwistar_engine::embedding::EmbeddingProfile {
+                    provider: "test".to_owned(),
+                    model: "ocr-length-v1".to_owned(),
+                    dimension: 2,
+                    similarity_metric: "cosine".to_owned(),
+                    endpoint_fingerprint: None,
+                    max_sequence_length: None,
+                    crop_token_budget: None,
+                    tokenizer_fingerprint: None,
+                    crop_policy: None,
+                    embedding_kind: Some("single_vector".to_owned()),
+                    model_revision: None,
+                    preprocessing_fingerprint: None,
+                    max_image_patches: None,
+                },
+            }),
+        );
         assert!(service.supports_http_operation("POST", "/api/document"));
         let (change_sender, mut change_events) = tokio::sync::mpsc::unbounded_channel();
         let change_app = Router::new().route(
@@ -682,6 +726,14 @@
         assert!(stored[0].document.as_deref().unwrap().contains("p1_c0"));
         assert_eq!(stored[0].metadata["doc_type"], "ocr_document");
         assert_eq!(stored[0].metadata["origin"], "fixture");
+        let stored_document = stored[0].document.as_deref().unwrap();
+        assert_eq!(
+            stored[0].embedding.as_deref(),
+            Some(&[
+                stored_document.chars().count() as f32,
+                stored_document.matches(' ').count() as f32
+            ][..])
+        );
 
         let denied_token = make_token(json!({
             "sub": "reader",

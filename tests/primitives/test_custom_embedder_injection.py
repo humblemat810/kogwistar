@@ -25,6 +25,7 @@ class DummyEF:
 def test_custom_embedder(tmp_path, backend_kind):
     # Prove we can inject our own EF into engine and it drives Chroma collections
     from kogwistar.engine_core.engine import GraphKnowledgeEngine
+    from kogwistar.engine_core.models import Document
     from tests._kg_factories import kg_document, kg_grounding
 
     kwargs = {
@@ -54,6 +55,32 @@ def test_custom_embedder(tmp_path, backend_kind):
         abs(actual - expected) < 1e-4
         for actual, expected in zip(document_embedding, expected_document_embedding)
     )
+
+    ocr_document = Document.from_ocr(
+        id="doc::test_custom_embedder_ocr",
+        ocr_content={
+            "scan.pdf": [
+                {
+                    "pdf_page_num": 1,
+                    "OCR_text_clusters": [{"text": "Memory source"}],
+                    "non_text_objects": [],
+                }
+            ]
+        },
+        type="ocr",
+    )
+    eng.write.add_document(ocr_document)
+    ocr_result = eng.backend.document_get(
+        ids=[ocr_document.id], include=["documents", "embeddings", "metadatas"]
+    )
+    assert ocr_result["documents"][0] == str(ocr_document.content)
+    assert ocr_result["metadatas"][0]["type"] == "ocr_document"
+    expected_ocr_embedding = eng._embed_one(ocr_result["documents"][0])
+    assert all(
+        abs(actual - expected) < 1e-4
+        for actual, expected in zip(ocr_result["embeddings"][0], expected_ocr_embedding)
+    )
+
     node = Node(
         label="X",
         type="entity",

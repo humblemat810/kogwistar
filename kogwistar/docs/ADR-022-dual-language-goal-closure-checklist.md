@@ -443,6 +443,8 @@ unlisted tests are implied. Claims beyond this evidence remain out of scope.
 
 ## Latest Bounded Slice Evidence
 
+2026-11-29 OCR embedding evidence: Python `tests/primitives/test_custom_embedder_injection.py::test_custom_embedder[fake]` and `[chroma]` now persist OCR content with the injected deterministic embedder and verify stored content, `ocr_document` type, and vector. Rust `tests::in_memory_document_upsert_matches_shared_contract_and_write_scope` now checks the same OCR text-to-vector rule in the stored projection. Python cases **2 passed**; Rust InMemory case **1 passed**. Existing Rust SQLite+Chroma worker integration `tests::sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma` also passed against `http://127.0.0.1:18000` (**1 passed**). This is added evidence only: Python/Rust indexing and lifecycle parity across all supported backends remains open under DL-16BH.
+
 DLFC-05: configured per-workflow ACL now gates Rust workflow-design REST graph,
 history and mutation routes before application effects, matching Python's
 `require_workflow_access` behavior. The shared `ApplicationService` seam
