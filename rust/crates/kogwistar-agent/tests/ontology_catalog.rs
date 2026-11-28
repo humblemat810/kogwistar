@@ -1,8 +1,8 @@
 use kogwistar_agent::{
     CatalogBrowseOptions, CatalogGroupTreeOptions, CatalogGroupV1, CatalogSearchMode,
     CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
-    browse_durable_catalog_entries, group_tree_durable_catalog, search_catalog_entries,
-    search_durable_catalog_entries,
+    browse_durable_catalog_entries, group_tree_durable_catalog, history_durable_catalog_entries,
+    search_catalog_entries, search_durable_catalog_entries,
 };
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::{
@@ -136,6 +136,128 @@ async fn seed_catalog_read_fixture<S: ProjectionWriteStore>(store: &S, source: &
             .await
             .unwrap();
     }
+}
+
+fn history_fixture_entries(package_json: &str) -> (OntologyCatalogEntryV1, OntologyCatalogEntryV1) {
+    let mut first = fixture_provider(package_json)
+        .catalog_entries()
+        .into_iter()
+        .find(|entry| entry.logical_id == "interop:Thing")
+        .unwrap();
+    first.scope = Some("team".to_owned());
+    let mut second = first.clone();
+    second.revision = 2;
+    second.name = "Thing v2".to_owned();
+    second.source_fingerprint = "fixture-v2".to_owned();
+    (first, second)
+}
+
+async fn seed_catalog_history<S: ProjectionWriteStore>(
+    store: &S,
+    entries: &[OntologyCatalogEntryV1],
+) {
+    let namespace = "agent_catalog:tenant=value:tenant-a:project=value:project-7";
+    for entry in entries.iter().rev() {
+        store
+            .replace_named_projection(
+                namespace,
+                &format!("fixture-revision:{}", entry.revision),
+                fixture_projection_write(serde_json::json!({
+                    "record_kind": "catalog_revision",
+                    "logical_id": entry.logical_id,
+                    "entry": entry,
+                })),
+            )
+            .await
+            .unwrap();
+    }
+    let mut retired_pointer = fixture_projection_write(serde_json::json!({
+        "record_kind": "catalog_current",
+        "logical_id": "interop:Thing",
+        "current_revision": null,
+    }));
+    retired_pointer.materialization_status = "retired".to_owned();
+    store
+        .replace_named_projection(namespace, "fixture-current", retired_pointer)
+        .await
+        .unwrap();
+}
+
+async fn assert_catalog_history_contract<S: ProjectionReadStore>(
+    store: &S,
+    entries: &(OntologyCatalogEntryV1, OntologyCatalogEntryV1),
+) {
+    let options = CatalogBrowseOptions {
+        principal: "alice",
+        scope: Some("team"),
+        tenant_id: Some("tenant-a"),
+        project_id: Some("project-7"),
+        acl_enabled: true,
+    };
+    let acl = |_entry: &OntologyCatalogEntryV1, principal: &str| principal == "alice";
+    let history = history_durable_catalog_entries(
+        store,
+        Some("tenant-a"),
+        Some("project-7"),
+        "interop:Thing",
+        &options,
+        &acl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(history, [entries.0.clone(), entries.1.clone()]);
+
+    let denied = CatalogBrowseOptions {
+        principal: "bob",
+        ..options
+    };
+    assert!(
+        history_durable_catalog_entries(
+            store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "interop:Thing",
+            &denied,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    let wrong_scope = CatalogBrowseOptions {
+        scope: Some("other"),
+        ..options
+    };
+    assert!(
+        history_durable_catalog_entries(
+            store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "interop:Thing",
+            &wrong_scope,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    let wrong_store_scope = CatalogBrowseOptions {
+        tenant_id: Some("tenant-b"),
+        ..options
+    };
+    assert!(
+        history_durable_catalog_entries(
+            store,
+            Some("tenant-a"),
+            Some("project-7"),
+            "interop:Thing",
+            &wrong_store_scope,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
 }
 
 fn disposable_postgres_schema() -> String {
@@ -521,6 +643,58 @@ async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
         .unwrap()
         .is_empty()
     );
+}
+
+#[tokio::test]
+async fn ontology_catalog_durable_history_matches_python_scope_and_acl_contract() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let store = InMemoryStore::default();
+    let entries = history_fixture_entries(package_json);
+    seed_catalog_history(&store, &[entries.0.clone(), entries.1.clone()]).await;
+
+    assert_catalog_history_contract(&store, &entries).await;
+}
+
+#[tokio::test]
+async fn ontology_catalog_durable_history_survives_sqlite_reopen() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let database = std::env::temp_dir().join(format!(
+        "kogwistar-ontology-history-{}-{}.sqlite",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let entries = history_fixture_entries(package_json);
+    let sqlite = SqliteStore::open(&database).unwrap();
+    seed_catalog_history(&sqlite, &[entries.0.clone(), entries.1.clone()]).await;
+    drop(sqlite);
+
+    let reopened = SqliteStore::open(&database).unwrap();
+    assert_catalog_history_contract(&reopened, &entries).await;
+    drop(reopened);
+    std::fs::remove_file(database).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KOGWISTAR_TEST_PG_DSN"]
+async fn ontology_catalog_durable_history_reads_live_postgres_projection_store() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let dsn = std::env::var("KOGWISTAR_TEST_PG_DSN")
+        .expect("set KOGWISTAR_TEST_PG_DSN for live PostgreSQL test");
+    let schema = disposable_postgres_schema();
+    let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+    postgres.ensure_schema().await.unwrap();
+    let entries = history_fixture_entries(package_json);
+    seed_catalog_history(&postgres, &[entries.0.clone(), entries.1.clone()]).await;
+
+    assert_catalog_history_contract(&postgres, &entries).await;
+    drop(postgres);
+    drop_postgres_schema(&dsn, &schema).await;
 }
 
 #[tokio::test]

@@ -333,6 +333,59 @@ def test_ontology_provider_ingest_persists_and_reloads_shared_fixture() -> None:
     )] == [1]
 
 
+def test_durable_catalog_history_keeps_acl_visible_revisions_after_provider_removal() -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    metadata = InMemoryMetaStore()
+    provider = OntologyCatalogProvider(package, tenant_id="tenant-a", project_id="project-7")
+    first = next(
+        entry.model_copy(update={"scope": "team"})
+        for entry in provider.catalog_entries()
+        if entry.logical_id == "interop:Thing"
+    )
+    second = first.model_copy(
+        update={"revision": 2, "name": "Thing v2", "source_fingerprint": "fixture-v2"}
+    )
+    acl_checker = lambda _entry, principal: principal == "alice"
+    catalog = DurableCatalogStore(
+        metadata,
+        tenant_id="tenant-a",
+        project_id="project-7",
+        acl_checker=acl_checker,
+    )
+    catalog.upsert(first)
+    catalog.upsert(second)
+    assert catalog.remove_provider(provider.provider_id) == ("interop:Thing",)
+
+    restarted = DurableCatalogStore(
+        metadata,
+        tenant_id="tenant-a",
+        project_id="project-7",
+        acl_checker=acl_checker,
+    )
+    assert restarted.get(
+        "interop:Thing", principal="alice", tenant_id="tenant-a", project_id="project-7"
+    ) is None
+    assert restarted.history(
+        "interop:Thing",
+        principal="alice",
+        scope="team",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    ) == (first, second)
+    assert restarted.history(
+        "interop:Thing", principal="bob", scope="team", tenant_id="tenant-a", project_id="project-7"
+    ) == ()
+    assert restarted.history(
+        "interop:Thing", principal="alice", scope="other", tenant_id="tenant-a", project_id="project-7"
+    ) == ()
+    assert restarted.history(
+        "interop:Thing", principal="alice", scope="team", tenant_id="tenant-b", project_id="project-7"
+    ) == ()
+
+
 def test_ontology_provider_ingest_is_idempotent_and_scope_isolated() -> None:
     fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
     package = OntologyPackage.model_validate(

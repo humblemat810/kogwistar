@@ -673,6 +673,82 @@ where
     Ok(entries)
 }
 
+/// Return revision history with Python `DurableCatalogStore.history` visibility rules.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#history_durable_catalog_entries; python=kogwistar/agent/catalog.py#DurableCatalogStore.history; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_history_matches_python_scope_and_acl_contract; python_test=tests/ontology/test_ontology_contracts.py#test_durable_catalog_history_keeps_acl_visible_revisions_after_provider_removal
+pub async fn history_durable_catalog_entries<S, Acl>(
+    store: &S,
+    store_tenant_id: Option<&str>,
+    store_project_id: Option<&str>,
+    logical_id: &str,
+    options: &CatalogBrowseOptions<'_>,
+    acl: &Acl,
+) -> Result<Vec<OntologyCatalogEntryV1>, OntologyCatalogError>
+where
+    S: ProjectionReadStore,
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
+    if store_tenant_id.is_some_and(|tenant| options.tenant_id != Some(tenant))
+        || store_project_id.is_some_and(|project| options.project_id != Some(project))
+    {
+        return Ok(Vec::new());
+    }
+    let namespace = scoped_projection_namespace(store_tenant_id, store_project_id);
+    let rows = store.named_projections(&namespace).await?;
+    let exact_store_scope = store_tenant_id.is_some() || store_project_id.is_some();
+    let expected_tenant = if exact_store_scope {
+        store_tenant_id
+    } else {
+        options.tenant_id
+    };
+    let expected_project = if exact_store_scope {
+        store_project_id
+    } else {
+        options.project_id
+    };
+    let mut revisions = Vec::new();
+    let mut legacy_history = Vec::new();
+    for row in rows {
+        let payload = Value::Object(row.payload.clone());
+        if payload.get("record_kind").and_then(Value::as_str) == Some("catalog_revision") {
+            let entry: OntologyCatalogEntryV1 =
+                serde_json::from_value(payload.get("entry").cloned().unwrap_or(Value::Null))?;
+            let row_logical_id = payload
+                .get("logical_id")
+                .and_then(Value::as_str)
+                .unwrap_or(&entry.logical_id);
+            if row_logical_id == logical_id {
+                revisions.push(entry);
+            }
+        } else if row.key == logical_id
+            && let Some(history) = payload.get("history").and_then(Value::as_array)
+        {
+            legacy_history = history
+                .iter()
+                .cloned()
+                .map(serde_json::from_value)
+                .collect::<Result<Vec<_>, _>>()?;
+        }
+    }
+    let mut history = if revisions.is_empty() {
+        legacy_history
+    } else {
+        revisions.sort_by_key(|entry| entry.revision);
+        revisions
+    };
+    history.retain(|entry| {
+        catalog_entry_visible_fields(
+            entry,
+            options.principal,
+            options.scope,
+            expected_tenant,
+            expected_project,
+            options.acl_enabled,
+            acl,
+        )
+    });
+    Ok(history)
+}
+
 /// Browse durable catalog groups; root selection returns root and direct children only.
 // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#group_tree_durable_catalog; python=kogwistar/agent/catalog.py#DurableCatalogStore.group_tree; fixture=contracts/golden/catalog-read-surface-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_group_tree_matches_shared_v1_fixture; python_test=tests/agent/test_agent_durable_projections.py#test_durable_catalog_group_tree_matches_shared_v1_fixture
 pub async fn group_tree_durable_catalog<S, GroupAcl>(
