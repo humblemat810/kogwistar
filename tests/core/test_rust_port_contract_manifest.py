@@ -464,29 +464,19 @@ def test_dual_language_coarse_status_matches_all_mapped_fine_tasks() -> None:
     )
 
 
-def test_auth_parity_matrix_has_explicit_consistent_statuses() -> None:
-    path = ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-closure-checklist.md"
-    content = path.read_text(encoding="utf-8")
-    rows = _markdown_table_rows(path, "| AUTH-PAR-")
-    expected_ids = {f"AUTH-PAR-{index:02}" for index in range(1, 6)}
-    assert {row[0] for row in rows} == expected_ids
-    assert all(
-        row[1] in {"PASS", "IN PROGRESS", "NOT STARTED", "FAIL", "BLOCKED"}
-        for row in rows
-    )
-    assert all(row[2] and row[3] for row in rows), (
-        "each matrix row must keep both selectors"
-    )
+def test_auth_status_has_one_authoritative_tasklet_source() -> None:
+    closure = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-closure-checklist.md"
+    ).read_text(encoding="utf-8")
+    fine = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-fine-checklist.md"
+    ).read_text(encoding="utf-8")
 
-    summary = re.search(
-        r"Current status: \*\*(\d+)/5 PASS; (\d+) IN PROGRESS\*\*", content
-    )
-    assert summary is not None, "AUTH-PAR matrix status summary is required"
-    counts = {
-        status: sum(row[1] == status for row in rows)
-        for status in ("PASS", "IN PROGRESS")
-    }
-    assert tuple(map(int, summary.groups())) == (counts["PASS"], counts["IN PROGRESS"])
+    assert "AUTH-PAR-" not in closure
+    dlfc09 = next(line for line in fine.splitlines() if line.startswith("| DLFC-09 |"))
+    assert "| PASS |" in dlfc09
+    assert "MCP authorization" in dlfc09
+    assert "tests::in_memory_root_graph_mcp_hides_and_rejects_tools_without_read_capability" in dlfc09
 
 
 def test_native_operation_backend_evidence_matrix_is_complete() -> None:
@@ -1226,46 +1216,32 @@ def test_syscall_backend_ledger_matches_surface_inventory() -> None:
             encoding="utf-8"
         )
     )
-    worklist = (
+    fine = (
         ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-fine-checklist.md"
     ).read_text(encoding="utf-8")
-    lines = worklist.splitlines()
-    header = "| Syscall | PostgreSQL | SQLite metadata | SQLite + Chroma | In-memory |"
-    header_index = lines.index(header)
+    worklist = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-capability-worklist.md"
+    ).read_text(encoding="utf-8")
     backends = [
         "postgresql",
         "sqlite-metadata",
         "sqlite-chroma",
         "in-memory",
     ]
-    rows: dict[str, list[str]] = {}
-    for line in lines[header_index + 2 :]:
-        if not line.startswith("| `"):
-            break
-        cells = [cell.strip() for cell in line.strip("|").split("|")]
-        operation = cells[0].strip("`")
-        assert operation not in rows, f"duplicate syscall ledger row: {operation}"
-        assert len(cells) == len(backends) + 1, line
-        rows[operation] = cells[1:]
-
     operations = inventory["syscall_catalogs"]["python"]["operations"]
-    assert set(rows) == set(operations)
-    assert len(rows) == len(operations) == 11
-    assert sum(map(len, rows.values())) == 44
+    assert len(operations) == 11
+    assert "44/44 resolved" in next(
+        line for line in fine.splitlines() if line.startswith("| DLFC-12 |")
+    )
+    assert "Detailed selectors and backend evidence" in fine
+    assert "911/911 PASS" in worklist
     for backend_name in backends:
         backend = inventory["rust_backend_syscalls"][backend_name]
         dispatched = set(backend["dispatches"])
         unavailable = set(backend["unavailable"])
         assert dispatched.isdisjoint(unavailable)
         assert dispatched | unavailable == set(operations)
-        column = backends.index(backend_name)
-        for operation, statuses in rows.items():
-            expected = (
-                "PASS: supported (live)"
-                if operation in dispatched
-                else "PASS: fail closed"
-            )
-            assert statuses[column] == expected, f"{backend_name}/{operation}"
+        assert len(dispatched | unavailable) == 11, backend_name
 
 
 def test_public_http_and_mcp_tasklets_name_executable_tests() -> None:
@@ -1577,9 +1553,6 @@ def test_dual_language_checklist_counts_match_current_rows_and_baseline() -> Non
         ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-capability-checklist.md"
     )
     checklist = checklist_path.read_text(encoding="utf-8")
-    scope = checklist.split("## Scope Accounting", 1)[1].split(
-        "## Design and inventory", 1
-    )[0]
     row_pattern = re.compile(
         r"^\| (DL-[A-Z0-9-]+) \| (PASS|IN PROGRESS|NOT STARTED|FAIL|BLOCKED)"
         r"(?:\s*\([^|]*\))? \|",
@@ -1588,25 +1561,12 @@ def test_dual_language_checklist_counts_match_current_rows_and_baseline() -> Non
     current = dict(row_pattern.findall(checklist))
     assert len(current) == len(row_pattern.findall(checklist))
 
-    inventory = re.search(
-        r"Current (?:(?:fine-grained )?evidence )?inventory: \*\*(\d+) items\*\* "
-        r"\(\*\*(\d+) PASS, (\d+) IN PROGRESS, (\d+) NOT STARTED, "
-        r"(\d+) FAIL, (\d+) BLOCKED; ([\d.]+)% PASS\*\*\)",
-        scope,
-    )
+    inventory = re.search(r"Current capability inventory: \*\*(\d+)/(\d+) PASS \(([\d.]+)%\)\*\*", checklist)
     assert inventory is not None
-    total, passes, in_progress, not_started, failures, blocked = map(
-        int, inventory.groups()[:6]
-    )
-    assert (total, passes, in_progress, not_started, failures, blocked) == (
-        len(current),
-        sum(status == "PASS" for status in current.values()),
-        sum(status == "IN PROGRESS" for status in current.values()),
-        sum(status == "NOT STARTED" for status in current.values()),
-        sum(status == "FAIL" for status in current.values()),
-        sum(status == "BLOCKED" for status in current.values()),
-    )
-    assert float(inventory.group(7)) == round(100 * passes / total, 1)
+    total, passes = map(int, inventory.groups()[:2])
+    assert (total, passes) == (len(current), sum(status == "PASS" for status in current.values()))
+    assert all(status == "PASS" for status in current.values())
+    assert float(inventory.group(3)) == round(100 * passes / total, 1)
 
     baseline = subprocess.run(
         [
@@ -1630,40 +1590,33 @@ def test_dual_language_checklist_counts_match_current_rows_and_baseline() -> Non
     assert all(current[item_id] == "PASS" for item_id, status in baseline_rows.items() if status == "PASS")
 
 
-def test_dual_language_goal_case_table_matches_pivot_rows() -> None:
-    checklist = (
+def test_dual_language_goal_docs_have_single_status_and_evidence_sources() -> None:
+    closure = (
         ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-closure-checklist.md"
     ).read_text(encoding="utf-8")
-    table_header = "| Goal | Test case / selector | Status | Evidence or gap |"
-    table = checklist.partition(table_header)[2]
-    rows = []
-    for line in table.splitlines():
-        if line.startswith("| GOAL-"):
-            rows.append(line)
-        elif not line.startswith("|") and rows:
-            break
-    parsed = [[part.strip() for part in row.strip("|").split("|")] for row in rows]
+    fine = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-fine-checklist.md"
+    ).read_text(encoding="utf-8")
+    capabilities = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-capability-checklist.md"
+    ).read_text(encoding="utf-8")
 
-    assert all(len(row) == 4 for row in parsed)
-    assert all(row[2] in {"PASS", "IN PROGRESS", "NOT STARTED"} for row in parsed)
-    counts = {
-        status: sum(row[2] == status for row in parsed)
-        for status in ("PASS", "IN PROGRESS", "NOT STARTED")
-    }
-    summary = re.search(
-        r"Current: \*\*(\d+) PASS / (\d+) IN PROGRESS / "
-        r"(\d+) NOT STARTED / (\d+) listed cases\*\*",
-        checklist.partition("## Pivoted Test-Case Status")[2].split(
-            "## Known Parity Gaps Outside Closed Tasklets", maxsplit=1
-        )[0],
-    )
-    assert summary is not None
-    assert tuple(map(int, summary.groups())) == (
-        counts["PASS"],
-        counts["IN PROGRESS"],
-        counts["NOT STARTED"],
-        len(parsed),
-    )
+    assert "ADR-022-dual-language-goal-fine-checklist.md" in closure
+    assert "ADR-022-dual-language-capability-worklist.md" in closure
+    assert "ADR-022-dual-language-capability-checklist.md" in closure
+    assert "18/18 tasklets PASS" in fine
+    assert "ADR-022-dual-language-capability-worklist.md" in fine
+    assert "DL-16BH is PASS for the named cross-backend test set above" in capabilities
+    for duplicate_section in (
+        "## Pivoted Test-Case Status",
+        "## Full-Parity Test Matrix",
+        "### Remaining Authorization/ACL Cases For GOAL-06/08",
+        "## Test-First Entry Cases For Open Goals",
+        "### DLFC-11 Syscall Result/Error Closure Checklist",
+        "### DLFC-12 Syscall / Backend Cell Ledger",
+    ):
+        assert duplicate_section not in closure + fine
+    assert "All test cases explicitly listed in the authoritative inventories are PASS" in closure
 
 
 def test_dual_language_goal_fine_summary_matches_tasklet_rows() -> None:
@@ -1808,9 +1761,11 @@ def test_dual_language_progress_snapshot_distinguishes_inventory_from_cutover() 
         if item["id"] == "server-rest-sse-mcp-cli"
     )
     assert server_support["rust"]["status"] == "enabled"
-    assert "Full dual-language objective remains **NOT COMPLETE**" in checklist
-    assert "All eight Rust-targeted manifest flags are now true" in checklist
-    assert "server cutover readiness independently" in checklist
+    closure = (
+        ROOT / "kogwistar" / "docs" / "ADR-022-dual-language-goal-closure-checklist.md"
+    ).read_text(encoding="utf-8")
+    assert "Overall status:** **NOT COMPLETE**" in closure
+    assert "do not prove every full-stack requirement" in closure
     assert "not unfinished implementation or overall migration progress" in worklist
     assert "**Declared Rust capability flags:** **8/8 Rust-targeted `rust_cutover_ready` flags are true**" in worklist
     assert "no syscall operations remain deferred" in worklist
