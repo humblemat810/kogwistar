@@ -1,6 +1,6 @@
 # ADR-022: Dual-Language Capability Paths
 
-**Status:** Accepted as target architecture; implementation gates remain open
+**Status:** Accepted; declared capability gates are closed. Full objective-level closure is tracked separately below.
 **Decision date:** 2026-10-24
 **Scope:** Kogwistar core runtime, graph, storage, and service capabilities
 
