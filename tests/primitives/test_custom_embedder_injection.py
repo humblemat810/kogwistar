@@ -89,6 +89,15 @@ def test_custom_embedder(tmp_path, backend_kind):
         assert retrieved_ocr["ids"][0] == [ocr_document.id]
         assert retrieved_ocr["documents"][0] == [str(ocr_document.content)]
         assert retrieved_ocr["metadatas"][0][0]["type"] == "ocr_document"
+        eng.rollback.rollback_document(ocr_document.id)
+        assert eng.backend.document_get(ids=[ocr_document.id])["ids"] == []
+        after_rollback = eng.backend.document_query(
+            query_embeddings=[expected_ocr_embedding],
+            n_results=1,
+            where={"type": "ocr_document"},
+            include=["documents", "metadatas"],
+        )
+        assert after_rollback["ids"][0] == []
 
     node = Node(
         label="X",
