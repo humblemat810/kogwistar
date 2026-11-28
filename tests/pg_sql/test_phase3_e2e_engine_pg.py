@@ -99,6 +99,50 @@ def test_phase3_e2e_engine_edges_by_doc_pg(
     assert e.safe_get_id() in set(got)
 
 
+def test_python_pg_ocr_document_embedding_matches_serialized_content(
+    tmp_path: Path, sa_engine, pg_schema
+) -> None:
+    if sa_engine is None or pg_schema is None:
+        pytest.skip("PostgreSQL fixtures are unavailable")
+
+    dim = 3
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        return [[float(len(text)), float(text.count(" ")), 1.0] for text in texts]
+
+    backend = PgVectorBackend(engine=sa_engine, embedding_dim=dim, schema=pg_schema)
+    backend.ensure_schema()
+    engine = GraphKnowledgeEngine(
+        persist_directory=str(tmp_path / "ocr_pg"),
+        embedding_function=embed,
+        backend=backend,
+    )
+    engine._backend_uow = PostgresUnitOfWork(engine=sa_engine)
+    document = models.Document.from_ocr(
+        id="doc::python_pg_ocr_embedding",
+        ocr_content={
+            "scan.pdf": [
+                {
+                    "pdf_page_num": 1,
+                    "OCR_text_clusters": [{"text": "PG OCR evidence"}],
+                    "non_text_objects": [],
+                }
+            ]
+        },
+        type="ocr",
+    )
+
+    engine.write.add_document(document)
+
+    stored = backend.document_get(
+        ids=[document.id], include=["documents", "embeddings", "metadatas"]
+    )
+    serialized_content = str(document.content)
+    assert stored["documents"] == [serialized_content]
+    assert stored["metadatas"][0]["type"] == "ocr_document"
+    assert stored["embeddings"][0] == embed([serialized_content])[0]
+
+
 def test_rust_postgres_vector_filters_match_python_backend(
     sa_engine, pg_schema, pg_dsn, monkeypatch
 ) -> None:
