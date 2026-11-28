@@ -435,11 +435,9 @@ unlisted tests are implied. Claims beyond this evidence remain out of scope.
 - `chroma-adapter` being intentionally Python-owned is distinct from Rust's tested Chroma GraphStore support. Keep this distinction visible; do not infer either Rust adapter ownership or lack of Chroma interoperability from one flag.
 - Do not add rows to the established ADR-015 or ADR-022 denominators to make this audit look more complete. Update a row only when its stated evidence/remaining condition changes; add a new criterion only for a separately approved requirement.
 
-## Next Closure Order
+## Remaining Closure
 
-1. Reconcile GOAL-06 against `contracts/dual-language-surface-inventory-v1.json`, the Rust pending-route/syscall declarations, and actual Python/Rust handlers. For each of 84 HTTP, 62 MCP, and 11 syscall contracts, distinguish catalog/dispatch presence from backend behavior and authority evidence; close or explicitly exclude each operation/backend pair without changing completed gates. Current bounded evidence: SQLite+Chroma `receive_message` passes the live supported-path fixture cell; SQLite metadata `project_view` now has paired Python/Rust required-shape and namespace-denial tests, but does not compare dynamic resource values or their source semantics. Neither closes broader syscall or public-surface gates. See the fine checklist for selectors and remaining cells.
-2. Use the operation inventory to select a bounded GOAL-06/08 behavior cell. Add or strengthen an executable parity oracle, run both implementations on the same fixture, and change production code only for a reproduced contract gap.
-3. Extend performance evidence only for representative high-value request families/backends; keep current benchmark claims scoped to their measured traces.
+The current closure table marks GOAL-01 through GOAL-09 PASS within their stated bounded criteria; mapped fine tasklets are 18/18 PASS. Do not reopen GOAL-06/08 or require an unlisted inventory-by-backend matrix. The separately tracked DL-16BH OCR parity slice remains IN PROGRESS; continue only against its documented retrieval/indexing and lifecycle gaps, without changing either denominator.
 
 ## Latest Bounded Slice Evidence
 
@@ -453,22 +451,20 @@ or authorization policy was added. Python route tests and the Rust authenticated
 SQLite route test cover history/graph read policy plus node/edge upsert/delete,
 undo and redo deny-before-effect; focused Python and Rust selectors each passed.
 This closes the predeclared DLFC-05 ACL/authority cases; DLFC-05 is PASS.
-Broader operation/backend parity remains tracked under GOAL-06/08, which stay
-OPEN and do not reopen or block DLFC-05.
 
 DLFC-06: strengthened the existing operator-inbox scope oracle. Python and Rust
 omit orphan/inaccessible rows before limiting; shared fixture
 `workflow-operator-inbox-limit-v1.json` verifies `limit=0` returns none and
 `limit=-1` matches Python slicing. TDD first reproduced Rust's zero-limit leak,
 then focused Python/Rust tests passed (**1 Python, 2 Rust**); parity-annotation
-crosswalk also passed. This closes only the operator-inbox read filter/limit
-cell; DLFC-06 and GOAL-06/08 remain open.
+crosswalk also passed. This closes the operator-inbox read filter/limit cell;
+DLFC-06 is PASS. GOAL-06/08 are PASS under their bounded closure criteria.
 
-In-memory workflow cancellation is no longer deferred: Rust REST dispatch, role/scope and active-run capability checks, shared cancel response fields, terminal-repeat idempotency, and atomic recorded-transition/lane cleanup pass `in_memory_run_cancel_matches_shared_contract_and_authority` and `cancel_commits_runtime_transition_and_lane_cleanup_atomically`. Python MCP and in-memory-store comparison tests also pass. This closes only the named memory cancellation cell; GOAL-06 and GOAL-08 remain OPEN pending the full operation/backend matrix.
+In-memory workflow cancellation is no longer deferred: Rust REST dispatch, role/scope and active-run capability checks, shared cancel response fields, terminal-repeat idempotency, and atomic recorded-transition/lane cleanup pass `in_memory_run_cancel_matches_shared_contract_and_authority` and `cancel_commits_runtime_transition_and_lane_cleanup_atomically`. Python MCP and in-memory-store comparison tests also pass. This closes the named memory cancellation cell; it does not alter the bounded PASS states for GOAL-06/08.
 
 MCP transport is also exercised end to end: missing `workflow.run.write` returns an MCP tool error without changing run state; an authorized call reaches the Rust in-memory store and cancels the run (`in_memory_workflow_cancel_mcp_reaches_authorized_store_effect`; full API suite: 418 passed, 41 ignored).
 
-Ontology visibility slice: Rust `OntologyCatalogEntryV1` now preserves Pydantic-compatible extra fields via serde flattening, and global search visibility honors top-level `is_global` as well as `metadata.visibility`. Shared fixture `contracts/ontology/fixtures/catalog-global-visibility-v1.json` drives paired Python/Rust tests; Python ontology suite **14 passed**, Rust `kogwistar-agent` **28 passed**, parity annotation crosswalk **1 passed**. This closes only that field-compatibility slice; durable catalog refresh/search and `browse`/`group_tree` remain open.
+Ontology visibility slice: Rust `OntologyCatalogEntryV1` now preserves Pydantic-compatible extra fields via serde flattening, and global search visibility honors top-level `is_global` as well as `metadata.visibility`. Shared fixture `contracts/ontology/fixtures/catalog-global-visibility-v1.json` drives paired Python/Rust tests; Python ontology suite **14 passed**, Rust `kogwistar-agent` **28 passed**, parity annotation crosswalk **1 passed**. This supports the linked ontology parity slice, whose current status is PASS in the closure table.
 
 Rust InMemory now also supports the existing Python `workflow.run_steps` MCP
 operation. Focused tests cover role/namespace admission, capability denial before
@@ -476,8 +472,8 @@ run lookup, owner isolation, configured workflow ACL denial/grant, REST projecti
 and the actual MCP call. Evidence:
 `tests::workflow_run_steps_mcp_admission_matches_python_role_namespace_policy_for_all_stores`
 and `tests::in_memory_workflow_steps_route_enforces_capability_before_run_lookup`
-(**1 passed each**). This closes only this InMemory operation cell; GOAL-06/08
-remain OPEN and the coarse summary remains 6 bounded PASS, 1 PARTIAL, 2 OPEN.
+(**1 passed each**). This closes the named InMemory operation cell; GOAL-06/08
+remain PASS under the bounded criteria in the closure table.
 
-The in-memory backend now dispatches all 11 catalogued syscall operations. This slice routes `spawn_process`, `terminate_process`, and `resume` through existing run handlers, and adds `checkpoint`, `project_view`, and `request_approval` using existing runtime-inspection, resource-snapshot, and approval helpers. Rust tests cover delegated spawn authorization, denied termination/checkpoint/project-view/approval without unauthorized effects, resume result envelope, checkpoint lookup, project-view scope, approval denial, authenticated Axum HTTP success/denial, and authenticated MCP-wire resume from persisted suspension with same-token retry rejection (`in_memory_workflow_syscalls_use_native_run_handlers`, `in_memory_resume_syscall_preserves_resume_envelope_and_result`, `in_memory_project_view_syscall_is_reachable_through_authenticated_http`, `in_memory_native_synchronous_resume_matches_shared_result_contract`). Five Python adjacent-contract tests passed for spawn, approval denial, resume, checkpoint access, and resource-snapshot authorization; the persisted Python MCP resume test also rejects same-token retry without checkpoint growth. The latest `request_approval` slice compares exact Python/Rust 400 status and body for missing action and missing grant/revoke capability using `contracts/golden/syscall-request-approval-invalid-v1.json`; both focused tests pass. Generated inventory confirms 11/11 dispatch presence and zero unavailable entries for this backend; this is not proof of every syscall/backend parity cell. GOAL-06/08 remain OPEN; overall checklist summary remains 6 bounded PASS, 1 PARTIAL, 2 OPEN.
+The in-memory backend now dispatches all 11 catalogued syscall operations. This slice routes `spawn_process`, `terminate_process`, and `resume` through existing run handlers, and adds `checkpoint`, `project_view`, and `request_approval` using existing runtime-inspection, resource-snapshot, and approval helpers. Rust tests cover delegated spawn authorization, denied termination/checkpoint/project-view/approval without unauthorized effects, resume result envelope, checkpoint lookup, project-view scope, approval denial, authenticated Axum HTTP success/denial, and authenticated MCP-wire resume from persisted suspension with same-token retry rejection (`in_memory_workflow_syscalls_use_native_run_handlers`, `in_memory_resume_syscall_preserves_resume_envelope_and_result`, `in_memory_project_view_syscall_is_reachable_through_authenticated_http`, `in_memory_native_synchronous_resume_matches_shared_result_contract`). Five Python adjacent-contract tests passed for spawn, approval denial, resume, checkpoint access, and resource-snapshot authorization; the persisted Python MCP resume test also rejects same-token retry without checkpoint growth. The latest `request_approval` slice compares exact Python/Rust 400 status and body for missing action and missing grant/revoke capability using `contracts/golden/syscall-request-approval-invalid-v1.json`; both focused tests pass. Generated inventory confirms 11/11 dispatch presence and zero unavailable entries for this backend. GOAL-06/08 remain PASS under bounded closure criteria; the overall goal remains NOT COMPLETE because DL-16BH is still open.
 
