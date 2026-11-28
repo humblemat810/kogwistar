@@ -989,7 +989,8 @@ def test_dual_language_surface_inventory_is_current() -> None:
         == "contracts/dual-language-surface-inventory-v1.json"
     )
     assert inventory["schema_version"] == 1
-    assert inventory["status"] == "inventory-in-progress"
+    assert inventory["status"] == "inventory-complete"
+    assert "does not assert behavioral parity" in inventory["interpretation"]["status"]
     assert inventory["counts"]["http_operations"] == len(inventory["http_operations"])
     assert inventory["counts"]["mcp_operations"] == len(inventory["mcp_operations"])
     http_operations = inventory["http_operations"]

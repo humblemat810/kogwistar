@@ -243,8 +243,9 @@ def build_inventory() -> dict[str, Any]:
     return {
         "schema_version": 1,
         "contract_id": "kogwistar-dual-language-surface-inventory",
-        "status": "inventory-in-progress",
+        "status": "inventory-complete",
         "interpretation": {
+            "status": "The public operation inventory is complete and current; this does not assert behavioral parity or cutover readiness.",
             "python": "Presence in the frozen OpenAPI or MCP catalog records the public Python contract, not independent proof of every backend configuration.",
             "rust_http": "Application routes are classified by the Rust cutover inventory; transport-owned routes and pending routes are explicit. This is not behavioral parity evidence.",
             "rust_mcp": "Allowlist status is necessary but not sufficient: backend capability, ACL, namespace, and runtime checks still apply.",
