@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "contract_id": "kogwistar-dual-language-capabilities",
-  "status": "inventory-in-progress",
+  "status": "conformance-in-progress",
   "sources_of_truth": {
     "capability_ownership": "contracts/rust-port-v1.json#/capability_ownership",
     "public_operation_inventory": "contracts/dual-language-surface-inventory-v1.json",

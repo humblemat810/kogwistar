@@ -859,7 +859,7 @@ def test_dual_language_crosswalk_matches_frozen_ownership_and_rust_gaps() -> Non
         DUAL_LANGUAGE_MANIFEST_PATH.read_text(encoding="utf-8")
     )
     assert crosswalk["schema_version"] == 1
-    assert crosswalk["status"] == "inventory-in-progress"
+    assert crosswalk["status"] == "conformance-in-progress"
     port_capabilities = {
         item["capability"]: item for item in port_manifest["capability_ownership"]
     }
