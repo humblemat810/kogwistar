@@ -548,6 +548,166 @@
     }
 
     #[tokio::test]
+    async fn in_memory_document_upsert_matches_shared_contract_and_write_scope() {
+        let service = InMemoryGraphApplicationService::default();
+        assert!(service.supports_http_operation("POST", "/api/document"));
+        let fixture: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../contracts/golden/document-upsert-http-v1.json"
+        )))
+        .unwrap();
+        let principal = json!({
+            "sub": "alice",
+            "role": "rw",
+            "ns": ["docs"],
+            "storage_ns": "docs",
+            "workspace": "workspace-a",
+            "graph_space": "knowledge",
+            "capabilities": ["write_graph"]
+        });
+        let body = json!({
+            "contract_version": 1,
+            "doc_id": "memory-ocr-doc",
+            "doc_type": "ocr",
+            "insertion_method": "ocr-parser",
+            "content": r#"{"scan.pdf":[{"pdf_page_num":1,"OCR_text_clusters":[{"text":"Memory source"}],"non_text_objects":[]}]}"#,
+            "metadata": {"origin": "fixture"}
+        });
+        let secret = "in-memory-document-contract-secret";
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let make_token = |claims: Value| {
+            let mut claims = claims;
+            claims["exp"] = json!(now + 300);
+            encode(
+                &Header::new(Algorithm::HS256),
+                &claims,
+                &EncodingKey::from_secret(secret.as_bytes()),
+            )
+            .unwrap()
+        };
+        let token = make_token(principal);
+        let app = router_with_application(
+            ApiState {
+                health: snapshot(),
+                required_roles: Vec::new(),
+                implementation: ImplementationSnapshot::default(),
+                auth: AuthConfig {
+                    mode: "jwt".to_owned(),
+                    algorithm: Some("HS256".to_owned()),
+                    key: Some(secret.to_owned()),
+                    ..AuthConfig::default()
+                },
+            },
+            Arc::new(service.clone()),
+        );
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method(fixture["method"].as_str().unwrap())
+                    .uri(fixture["path"].as_str().unwrap())
+                    .header("content-type", "application/json")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), fixture["success_status"].as_u64().unwrap() as u16);
+        assert_eq!(
+            serde_json::from_slice::<Value>(
+                &to_bytes(response.into_body(), 4096).await.unwrap()
+            )
+            .unwrap(),
+            fixture["success_response"]
+        );
+
+        let scope = GraphScope {
+            namespace: "docs".to_owned(),
+            workspace_id: Some("workspace-a".to_owned()),
+            graph_space: Some("knowledge".to_owned()),
+        };
+        let ids = DocumentStore::document_projection_ids(
+            &service.store,
+            scope.clone(),
+            vec!["memory-ocr-doc".to_owned()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(ids, ["memory-ocr-doc"]);
+        let stored = GraphMutationStore::graph_projection_records(
+            &service.store,
+            GraphProjectionRead {
+                scope: scope.clone(),
+                table: "gke_documents".to_owned(),
+                ids: Some(vec!["memory-ocr-doc".to_owned()]),
+                metadata: MetadataFilter::default(),
+                limit: 1,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(stored.len(), 1);
+        assert!(stored[0].document.as_deref().unwrap().contains("p1_c0"));
+        assert_eq!(stored[0].metadata["doc_type"], "ocr_document");
+        assert_eq!(stored[0].metadata["origin"], "fixture");
+
+        let denied_token = make_token(json!({
+            "sub": "reader",
+            "role": "rw",
+            "ns": ["docs"],
+            "storage_ns": "docs",
+            "workspace": "workspace-a",
+            "graph_space": "knowledge",
+            "capabilities": []
+        }));
+        let denied = router_with_application(
+            ApiState {
+                health: snapshot(),
+                required_roles: Vec::new(),
+                implementation: ImplementationSnapshot::default(),
+                auth: AuthConfig {
+                    mode: "jwt".to_owned(),
+                    algorithm: Some("HS256".to_owned()),
+                    key: Some(secret.to_owned()),
+                    ..AuthConfig::default()
+                },
+            },
+            Arc::new(service.clone()),
+        )
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/document")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {denied_token}"))
+                .body(Body::from(
+                    serde_json::to_vec(&json!({
+                        "doc_id": "memory-denied-doc",
+                        "doc_type": "text",
+                        "insertion_method": "test",
+                        "content": "must not persist"
+                    }))
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(denied.status().as_u16(), StatusCode::FORBIDDEN.as_u16());
+        assert!(DocumentStore::document_projection_ids(
+            &service.store,
+            scope,
+            vec!["memory-denied-doc".to_owned()],
+        )
+        .await
+        .unwrap()
+        .is_empty());
+    }
+
+    #[tokio::test]
     async fn internal_document_lookup_requires_read_authority_and_uses_principal_scope() {
         let nonce = uuid::Uuid::new_v4();
         let path = std::env::temp_dir().join(format!("kogwistar-document-lookup-{nonce}.sqlite3"));

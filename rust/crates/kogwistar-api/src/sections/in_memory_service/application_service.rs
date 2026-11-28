@@ -262,6 +262,12 @@ impl ApplicationService for InMemoryGraphApplicationService {
         if method == "DELETE" && admin_document_delete_id(path).is_some() {
             return self.store.supports_document_rollback();
         }
+        if is_document_projection_route(method, path) {
+            return self
+                .store
+                .document_authority_capability()
+                .supports_projection_upsert();
+        }
         let route = path.split('?').next();
         if method == "POST"
             && matches!(
@@ -346,6 +352,9 @@ impl ApplicationService for InMemoryGraphApplicationService {
         request: ApiEffectRequest,
     ) -> Pin<Box<dyn Future<Output = ApiEffectResponse> + Send + '_>> {
         Box::pin(async move {
+            if is_document_projection_route(&request.method, &request.path_and_query) {
+                return self.document_projection_effect(&request).await;
+            }
             if request.method == "DELETE"
                 && let Some(document_id) = admin_document_delete_id(&request.path_and_query)
             {
@@ -563,5 +572,49 @@ impl ApplicationService for InMemoryGraphApplicationService {
                 unavailable_effect(request)
             }
         })
+    }
+}
+
+impl InMemoryGraphApplicationService {
+    // PYTHON_PARITY_NOTE_V1: In-memory source-document upsert reuses Python's
+    // wire contract and the native embedding/DocumentStore seams. It remains
+    // volatile and has no durable vector outbox. Python=kogwistar/server_mcp_with_admin.py#document_upsert; fixture=contracts/golden/document-upsert-http-v1.json; Rust test=rust/crates/kogwistar-api/src/tests/document_validation.rs#in_memory_document_upsert_matches_shared_contract_and_write_scope; Python test=tests/server/test_document_api_auth.py#test_document_upsert_keeps_rw_write_path
+    async fn document_projection_effect(&self, request: &ApiEffectRequest) -> ApiEffectResponse {
+        if !self
+            .store
+            .document_authority_capability()
+            .supports_projection_upsert()
+        {
+            return effect_error(
+                StatusCode::NOT_IMPLEMENTED,
+                "KOGWISTAR_DOCUMENT_AUTHORITY_UNSUPPORTED",
+                "The selected in-memory service does not own source-document projections",
+            );
+        }
+        let prepared = match document_projection_write(request, &self.capabilities) {
+            Ok(prepared) => prepared,
+            Err(response) => return response,
+        };
+        let write =
+            match embed_document_projection(prepared.write, self.embedding_provider.as_deref())
+                .await
+            {
+                Ok(write) => write,
+                Err(()) => {
+                    return effect_error(
+                        StatusCode::BAD_GATEWAY,
+                        "KOGWISTAR_EMBEDDING_FAILED",
+                        "The configured embedding provider returned an invalid result or failed",
+                    );
+                }
+            };
+        match self.store.upsert_document_projection(write).await {
+            Ok(()) => json_effect(StatusCode::OK, json!({"status": "ok"})),
+            Err(error) => effect_error(
+                StatusCode::CONFLICT,
+                "KOGWISTAR_DOCUMENT_PROJECTION_FAILED",
+                error.to_string(),
+            ),
+        }
     }
 }
