@@ -360,6 +360,48 @@ async fn ontology_catalog_durable_search_reads_persisted_current_rows_and_checks
     std::fs::remove_file(database).unwrap();
 }
 
+#[tokio::test]
+async fn ontology_catalog_durable_search_uses_live_postgres_projection_store() {
+    let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") else {
+        return;
+    };
+    let schema = disposable_postgres_schema();
+    let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+    postgres.ensure_schema().await.unwrap();
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    fixture_provider(package_json)
+        .ingest(&postgres)
+        .await
+        .unwrap();
+
+    let mut options = search_options(CatalogSearchMode::Lexical, None);
+    options.tenant_id = Some("tenant-a");
+    options.project_id = Some("project-7");
+    let acl = |_entry: &OntologyCatalogEntryV1, _principal: &str| true;
+    let results = search_durable_catalog_entries(
+        &postgres,
+        "Thing",
+        Some("tenant-a"),
+        Some("project-7"),
+        &options,
+        &acl,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| result.entry.logical_id.as_str())
+            .collect::<Vec<_>>(),
+        ["interop:Thing"]
+    );
+
+    drop(postgres);
+    drop_postgres_schema(&dsn, &schema).await;
+}
+
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_persists_and_reloads_shared_fixture
 #[tokio::test]
 async fn ontology_provider_ingest_writes_python_catalog_rows() {
