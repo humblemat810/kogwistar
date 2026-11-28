@@ -443,7 +443,7 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
 
     assert_eq!(
         send_authenticated(
-            app,
+            app.clone(),
             "DELETE",
             "/admin/doc/live-doc",
             &token_a,
@@ -464,6 +464,82 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         .unwrap();
     assert_eq!(delete_jobs.len(), 1, "rollback must queue vector deletion");
     assert_eq!(delete_jobs[0].op, "DELETE");
+
+    assert_eq!(
+        send_authenticated(
+            app.clone(),
+            "POST",
+            "/api/document",
+            &token_a,
+            json!({
+                "contract_version": 1,
+                "doc_id": "live-doc",
+                "doc_type": "ocr",
+                "content": json!({"scan-a-reingested.pdf": [{
+                    "pdf_page_num": 1,
+                    "OCR_text_clusters": [{"text": "Reingested OCR source"}],
+                    "non_text_objects": []
+                }]}).to_string(),
+                "metadata": {"origin": "live-reingest"}
+            }),
+        )
+        .await,
+        StatusCode::OK.as_u16()
+    );
+    let reingest_jobs = store
+        .list_index_jobs(
+            Some("tenant-a"),
+            Some("PENDING"),
+            Some("document"),
+            Some("live-doc"),
+            Some("document_embedding"),
+            10,
+        )
+        .unwrap();
+    assert_eq!(reingest_jobs.len(), 1, "pending vector job should coalesce");
+    assert_eq!(
+        reingest_jobs[0].op, "UPSERT",
+        "new source state must supersede an older pending delete"
+    );
+    let reingest_summary = service
+        .run_document_embedding_projection_jobs_once(10, 30, Some("tenant-a"))
+        .await
+        .expect("project reingested OCR source into live Chroma");
+    assert_eq!(reingest_summary.projected, 1);
+    let reingested = index
+        .query_vector_collection(
+            "tenant-a",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter {
+                    equals: BTreeMap::from([("workspace_id".to_owned(), json!("workspace-live"))]),
+                },
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("query reingested OCR vector");
+    assert_eq!(reingested.len(), 1);
+    assert!(reingested[0]
+        .record
+        .document
+        .as_deref()
+        .unwrap()
+        .contains("Reingested OCR source"));
+
+    assert_eq!(
+        send_authenticated(
+            app,
+            "DELETE",
+            "/admin/doc/live-doc",
+            &token_a,
+            json!({}),
+        )
+        .await,
+        StatusCode::OK.as_u16()
+    );
     let delete_summary = service
         .run_document_embedding_projection_jobs_once(10, 30, Some("tenant-a"))
         .await
