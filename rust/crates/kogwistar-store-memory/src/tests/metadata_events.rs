@@ -641,7 +641,7 @@
     }
 
     #[test]
-    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store-memory/src/lib.rs#vector_query; python=kogwistar/engine_core/subsystems/read.py#ReadSubsystem.query_nodes; fixture=contracts/golden/graph-vector-metric-semantics-v1.json; rust_test=rust/crates/kogwistar-store-memory/src/lib.rs#graph_vector_metrics_match_shared_python_rust_contract; python_test=tests/core/test_search_nodes_as_of.py#test_postgres_vector_metric_contract_is_shared_with_rust
+    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store-memory/src/graph.rs#vector_query; python=kogwistar/engine_core/subsystems/read.py#ReadSubsystem.query_nodes; fixture=contracts/golden/graph-vector-metric-semantics-v1.json; rust_test=rust/crates/kogwistar-store-memory/src/tests/metadata_events.rs#graph_vector_metrics_match_shared_python_rust_contract; python_test=tests/core/test_search_nodes_as_of.py#test_postgres_vector_metric_contract_is_shared_with_rust
     fn graph_vector_metrics_match_shared_python_rust_contract() {
         block_on(async {
             let fixture: Value = serde_json::from_str(include_str!(concat!(
