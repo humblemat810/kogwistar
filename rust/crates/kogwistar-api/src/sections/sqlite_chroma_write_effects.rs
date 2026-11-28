@@ -263,7 +263,30 @@ impl SqliteRunApplicationService {
                 );
             }
         };
-        match self.store.upsert_document_projection(write).await {
+        let persisted = if self.chroma_document_index.is_some() {
+            let job = NewIndexJob {
+                job_id: uuid::Uuid::new_v4().to_string(),
+                namespace: write.scope.namespace.clone(),
+                entity_kind: "document".to_owned(),
+                entity_id: write.record.id.clone(),
+                index_kind: "document_embedding".to_owned(),
+                op: "UPSERT".to_owned(),
+                payload_json: Some(json!({
+                    "workspace_id": write.scope.workspace_id,
+                    "graph_space": write.scope.graph_space,
+                }).to_string()),
+                max_retries: 5,
+            };
+            self.store
+                .upsert_source_document_projection_with_index_job(write, job)
+                .map_err(|error| error.to_string())
+        } else {
+            self.store
+                .upsert_document_projection(write)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        match persisted {
             Ok(()) => {
                 self.change_events.publish(
                     "doc.upsert",

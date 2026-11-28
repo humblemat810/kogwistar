@@ -37,15 +37,15 @@ use kogwistar_store::{
     EntityEvent, GraphAclIndex, GraphAclPrincipal, GraphAclProjection, GraphAuthorityCapability,
     GraphEntityKind, GraphFindEdgesQuery, GraphKHopQuery, GraphMutation, GraphMutationBatch,
     GraphMutationStore, GraphProjectionRead, GraphProjectionVectorQuery, GraphReadStore,
-    GraphRecord, GraphScope, GraphShortestPathQuery, IndexJobClaimFilter, LaneMessageClaimFilter,
-    LaneMessageFilter, MetadataFilter, NamedProjection, NamedProjectionWrite, NewIndexJob,
-    NewProjectedLaneMessage, ProjectedLaneMessage, ResolveExternalIdentity, ServerRun,
-    ServerRunCreate, ServerRunEvent, ServerRunReadStore, StoreError, VectorQuery,
-    WorkflowDesignDeltaWrite, WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite,
-    compact_conversation_list_candidates, conversation_summary_from_visible_records,
-    conversation_transcript_from_visible_records, for_each_graph_projection_page,
-    graph_find_edges_from_records, graph_k_hop_from_records, graph_neighbors_from_records,
-    graph_projection_records_all, graph_records_visible_by_acl,
+    GraphRecord, GraphScope, GraphShortestPathQuery, IndexJobClaimFilter, IndexJobWriteStore,
+    LaneMessageClaimFilter, LaneMessageFilter, MetadataFilter, NamedProjection,
+    NamedProjectionWrite, NewIndexJob, NewProjectedLaneMessage, ProjectedLaneMessage,
+    ResolveExternalIdentity, ServerRun, ServerRunCreate, ServerRunEvent, ServerRunReadStore,
+    StoreError, VectorCollectionStore, VectorQuery, WorkflowDesignDeltaWrite,
+    WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite, compact_conversation_list_candidates,
+    conversation_summary_from_visible_records, conversation_transcript_from_visible_records,
+    for_each_graph_projection_page, graph_find_edges_from_records, graph_k_hop_from_records,
+    graph_neighbors_from_records, graph_projection_records_all, graph_records_visible_by_acl,
     graph_records_visible_by_acl_with_index, graph_shortest_path_from_records,
     graph_viz_cytoscape_from_records, graph_viz_d3_from_records, resolve_graph_edge_redirect_id,
     resolve_graph_node_redirect_id, tool_audit_items_from_visible_records,
@@ -103,6 +103,7 @@ include!("sections/wisdom_graph.rs");
 include!("sections/wisdom_retrieval.rs");
 include!("sections/workflow_design.rs");
 include!("sections/sqlite_service.rs");
+include!("sections/sqlite_document_vector_projection.rs");
 include!("sections/sqlite_native_answer_context.rs");
 include!("sections/sqlite_revision_fenced_projection.rs");
 include!("sections/sqlite_chroma_write_effects.rs");
@@ -258,6 +259,7 @@ mod tests {
     include!("tests/wisdom_graph_authority.rs");
     include!("tests/provider_event_contracts.rs");
     include!("tests/sqlite_graph_writes.rs");
+    include!("tests/sqlite_document_vector_projection.rs");
     include!("tests/sqlite_conversation_admission.rs");
     include!("tests/sqlite_runtime_effects.rs");
     include!("tests/sqlite_provider_events.rs");

@@ -7,9 +7,17 @@ impl ApplicationService for SqliteRunApplicationService {
         lease_seconds: i64,
     ) -> Pin<Box<dyn Future<Output = Result<bool, String>> + Send + '_>> {
         Box::pin(async move {
-            self.run_embedding_projection_jobs_once(limit, lease_seconds, None)
+            let graph = self
+                .run_embedding_projection_jobs_once(limit, lease_seconds, None)
                 .await
-                .map(|summary| summary.claimed == limit)
+                ?;
+            let documents = if self.chroma_document_index.is_some() {
+                self.run_document_embedding_projection_jobs_once(limit, lease_seconds, None)
+                    .await?
+            } else {
+                kogwistar_engine::projection_worker::ProjectionWorkerSummary::default()
+            };
+            Ok(graph.claimed == limit || documents.claimed == limit)
         })
     }
 

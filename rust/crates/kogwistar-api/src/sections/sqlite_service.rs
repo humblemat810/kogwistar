@@ -7,6 +7,8 @@ pub struct SqliteRunApplicationService {
     graph_role: String,
     chroma_graph: Option<kogwistar_store_chroma::ChromaGraphStore>,
     chroma_node_index: Option<kogwistar_store_chroma::ChromaVectorCollectionStore>,
+    chroma_document_index: Option<kogwistar_store_chroma::ChromaVectorCollectionStore>,
+    chroma_document_collection: String,
     embedding_provider: Option<Arc<dyn EmbeddingProvider>>,
     search_index_fts: Option<Arc<Mutex<rusqlite::Connection>>>,
     chat_completion_provider: Option<crate::native_answer_generation::OpenAiCompatibleChatConfig>,
@@ -54,12 +56,27 @@ async fn open_sqlite_application_service(
         let node_index = kogwistar_store_chroma::ChromaVectorCollectionStore::connect(
             kogwistar_store_chroma::ChromaStoreConfig {
                 collection: "nodes_index".to_owned(),
-                ..common
+                ..common.clone()
             },
         )
         .await
         .map_err(|error| error.to_string())?;
         service = service.with_chroma_graph(graph).with_chroma_node_index(node_index);
+        if let Some(collection) = std::env::var("KOGWISTAR_CHROMA_DOCUMENT_COLLECTION")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+        {
+            let document_index = kogwistar_store_chroma::ChromaVectorCollectionStore::connect(
+                kogwistar_store_chroma::ChromaStoreConfig {
+                    collection: collection.clone(),
+                    ..common
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+            service = service.with_chroma_document_index(document_index, collection);
+        }
     }
     Ok(service)
 }
@@ -940,6 +957,8 @@ impl SqliteRunApplicationService {
                 graph_role: "knowledge".to_owned(),
                 chroma_graph: None,
                 chroma_node_index: None,
+                chroma_document_index: None,
+                chroma_document_collection: "documents".to_owned(),
                 embedding_provider: None,
                 search_index_fts: None,
                 chat_completion_provider: None,
@@ -988,6 +1007,16 @@ impl SqliteRunApplicationService {
         index: kogwistar_store_chroma::ChromaVectorCollectionStore,
     ) -> Self {
         self.chroma_node_index = Some(index);
+        self
+    }
+
+    pub fn with_chroma_document_index(
+        mut self,
+        index: kogwistar_store_chroma::ChromaVectorCollectionStore,
+        collection: impl Into<String>,
+    ) -> Self {
+        self.chroma_document_index = Some(index);
+        self.chroma_document_collection = collection.into();
         self
     }
 

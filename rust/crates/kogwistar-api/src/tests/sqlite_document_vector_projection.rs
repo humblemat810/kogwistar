@@ -1,0 +1,200 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Default)]
+struct RecordingDocumentVectorStore {
+    fail_next: AtomicBool,
+    records: Mutex<Vec<(String, String, GraphRecord)>>,
+}
+
+impl kogwistar_store::VectorCollectionStore for RecordingDocumentVectorStore {
+    async fn upsert_vector_collection(
+        &self,
+        namespace: &str,
+        collection: &str,
+        records: Vec<GraphRecord>,
+    ) -> Result<(), StoreError> {
+        if self.fail_next.swap(false, Ordering::SeqCst) {
+            return Err(StoreError::Backend {
+                backend: "test-vector-store".to_owned(),
+                message: "temporary Chroma outage".to_owned(),
+            });
+        }
+        self.records.lock().unwrap().extend(
+            records
+                .into_iter()
+                .map(|record| (namespace.to_owned(), collection.to_owned(), record)),
+        );
+        Ok(())
+    }
+
+    async fn delete_vector_collection_records(
+        &self,
+        _namespace: &str,
+        _collection: &str,
+        _ids: Vec<String>,
+    ) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    async fn query_vector_collection(
+        &self,
+        _namespace: &str,
+        _collection: &str,
+        _query: &VectorQuery,
+    ) -> Result<Vec<kogwistar_store::VectorMatch>, StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+fn queue_document_projection(store: &SqliteStore, id: &str, workspace: &str) {
+    let scope = GraphScope {
+        namespace: "tenant-a".to_owned(),
+        workspace_id: Some(workspace.to_owned()),
+        graph_space: Some("knowledge".to_owned()),
+    };
+    let record = GraphRecord {
+        id: id.to_owned(),
+        document: Some(format!("OCR content for {id}")),
+        metadata: serde_json::json!({"doc_type": "ocr", "origin": "fixture"})
+            .as_object()
+            .unwrap()
+            .clone(),
+        embedding: Some(vec![0.6, 0.8, 0.0]),
+    };
+    let write = DocumentProjectionUpsert {
+        scope: scope.clone(),
+        record,
+        embedding_dim: 3,
+    };
+    let job = NewIndexJob {
+        job_id: format!("document-vector-{id}"),
+        namespace: scope.namespace.clone(),
+        entity_kind: "document".to_owned(),
+        entity_id: id.to_owned(),
+        index_kind: "document_embedding".to_owned(),
+        op: "UPSERT".to_owned(),
+        payload_json: Some(
+            serde_json::json!({
+                "workspace_id": scope.workspace_id,
+                "graph_space": scope.graph_space,
+            })
+            .to_string(),
+        ),
+        max_retries: 5,
+    };
+    store
+        .upsert_source_document_projection_with_index_job(write, job)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sqlite_document_vector_worker_projects_scoped_records_to_named_collection() {
+    let path = std::env::temp_dir().join(format!(
+        "kogwistar-document-vector-worker-{}.sqlite",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let store = SqliteStore::open(&path).unwrap();
+    queue_document_projection(&store, "doc-visible", "workspace-a");
+    queue_document_projection(&store, "doc-other", "workspace-b");
+    let vectors = RecordingDocumentVectorStore::default();
+
+    let summary = SqliteRunApplicationService::run_sqlite_document_vector_projection_jobs_once(
+        &store,
+        &vectors,
+        "documents",
+        10,
+        30,
+        Some("tenant-a"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(summary.claimed, 2);
+    assert_eq!(summary.projected, 2);
+    let records = vectors.records.lock().unwrap();
+    assert_eq!(records.len(), 2);
+    assert!(records.iter().all(|(namespace, collection, _)| {
+        namespace == "tenant-a" && collection == "documents"
+    }));
+    let visible = records
+        .iter()
+        .find(|(_, _, record)| record.id == "doc-visible")
+        .unwrap();
+    assert_eq!(visible.2.document.as_deref(), Some("OCR content for doc-visible"));
+    assert_eq!(visible.2.embedding.as_deref(), Some(&[0.6, 0.8, 0.0][..]));
+    assert_eq!(visible.2.metadata["workspace_id"], "workspace-a");
+    assert_eq!(visible.2.metadata["graph_space"], "knowledge");
+    let jobs = store
+        .list_index_jobs(
+            Some("tenant-a"),
+            Some("DONE"),
+            Some("document"),
+            None,
+            Some("document_embedding"),
+            10,
+        )
+        .unwrap();
+    assert_eq!(jobs.len(), 2);
+
+    drop(store);
+    remove_test_sqlite(&path);
+}
+
+#[tokio::test]
+async fn sqlite_document_vector_worker_retries_after_store_reopen() {
+    let path = std::env::temp_dir().join(format!(
+        "kogwistar-document-vector-retry-{}.sqlite",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let store = SqliteStore::open(&path).unwrap();
+    queue_document_projection(&store, "doc-retry", "workspace-a");
+    let vectors = RecordingDocumentVectorStore {
+        fail_next: AtomicBool::new(true),
+        records: Mutex::new(Vec::new()),
+    };
+
+    let failed = SqliteRunApplicationService::run_sqlite_document_vector_projection_jobs_once(
+        &store,
+        &vectors,
+        "documents",
+        1,
+        30,
+        Some("tenant-a"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(failed.retried, 1);
+    assert!(vectors.records.lock().unwrap().is_empty());
+    drop(store);
+
+    let reopened = SqliteStore::open(&path).unwrap();
+    let recovered = SqliteRunApplicationService::run_sqlite_document_vector_projection_jobs_once(
+        &reopened,
+        &vectors,
+        "documents",
+        1,
+        30,
+        Some("tenant-a"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(recovered.projected, 1);
+    assert_eq!(vectors.records.lock().unwrap().len(), 1);
+    assert_eq!(
+        reopened
+            .list_index_jobs(
+                Some("tenant-a"),
+                Some("DONE"),
+                Some("document"),
+                Some("doc-retry"),
+                Some("document_embedding"),
+                10,
+            )
+            .unwrap()
+            .len(),
+        1
+    );
+
+    drop(reopened);
+    remove_test_sqlite(&path);
+}
