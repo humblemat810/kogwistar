@@ -117,7 +117,7 @@
       "mixed_coverage": "merged-candidate CI #859 passed typed Rust graph/document contracts, ACL/scope, transaction, recovery, vector, and Python/Rust interoperability checks against Docker-backed PostgreSQL",
       "native_python_path": "not-verified",
       "native_rust_path": "verified-by-CI-859",
-      "evidence_note": "Internal pre-indexed graph mutation, text/basic OCR document projection, and graph-upsert text|ocr request types; public ingestion, OCR change-event/source-map parity, indexing, recovery, and full ACL parity remain open"
+      "evidence_note": "DL-16BH verifies the named OCR source-map, best-effort change-event, embedding/retrieval, and rollback paths across its listed backend pairs. General public ingestion beyond those OCR cases, exhaustive indexing/recovery, and full ACL parity across all public operations/backend pairs remain unverified."
     },
     {
       "id": "chroma-adapter",
