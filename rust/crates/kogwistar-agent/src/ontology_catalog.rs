@@ -560,6 +560,83 @@ where
     results
 }
 
+/// Search the durable catalog projection, reloading its current rows per call.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#search_durable_catalog_entries; python=kogwistar/agent/catalog.py#DurableCatalogStore.search; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_search_reads_persisted_current_rows_and_checks_scope; python_test=tests/ontology/test_ontology_contracts.py#test_durable_catalog_search_refreshes_and_enforces_store_scope
+pub async fn search_durable_catalog_entries<S, Acl>(
+    store: &S,
+    query: &str,
+    store_tenant_id: Option<&str>,
+    store_project_id: Option<&str>,
+    options: &CatalogSearchOptions<'_>,
+    acl: &Acl,
+    semantic_ranker: Option<
+        &dyn Fn(&str, &[OntologyCatalogEntryV1]) -> Result<BTreeMap<String, f64>, String>,
+    >,
+) -> Result<Vec<CatalogSearchResultV1>, OntologyCatalogError>
+where
+    S: ProjectionReadStore,
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
+    if options.tenant_id != store_tenant_id || options.project_id != store_project_id {
+        return Ok(Vec::new());
+    }
+    let namespace = scoped_projection_namespace(store_tenant_id, store_project_id);
+    let rows = store.named_projections(&namespace).await?;
+    let entries = current_catalog_entries(&rows)?;
+    Ok(search_catalog_entries(
+        &entries,
+        query,
+        options,
+        acl,
+        semantic_ranker,
+    ))
+}
+
+fn current_catalog_entries(
+    rows: &[kogwistar_store::NamedProjection],
+) -> Result<Vec<OntologyCatalogEntryV1>, serde_json::Error> {
+    let mut revisions = BTreeMap::<String, Vec<OntologyCatalogEntryV1>>::new();
+    let mut current_pointers = BTreeMap::<String, i64>::new();
+    let mut legacy_current = BTreeMap::<String, OntologyCatalogEntryV1>::new();
+
+    for row in rows {
+        let payload = Value::Object(row.payload.clone());
+        let record_kind = payload.get("record_kind").and_then(Value::as_str);
+        if let Some(value) = payload.get("entry").filter(|value| value.is_object()) {
+            let entry: OntologyCatalogEntryV1 = serde_json::from_value(value.clone())?;
+            let logical_id = payload
+                .get("logical_id")
+                .and_then(Value::as_str)
+                .unwrap_or(&entry.logical_id)
+                .to_owned();
+            if record_kind == Some("catalog_revision") {
+                revisions.entry(logical_id).or_default().push(entry);
+            } else {
+                legacy_current.insert(logical_id, entry);
+            }
+        }
+        if record_kind == Some("catalog_current") && row.materialization_status != "retired" {
+            if let (Some(logical_id), Some(revision)) = (
+                payload.get("logical_id").and_then(Value::as_str),
+                payload.get("current_revision").and_then(Value::as_i64),
+            ) {
+                current_pointers.insert(logical_id.to_owned(), revision);
+            }
+        }
+    }
+
+    let mut current = legacy_current;
+    for (logical_id, revision) in current_pointers {
+        if let Some(entry) = revisions
+            .get(&logical_id)
+            .and_then(|entries| entries.iter().find(|entry| entry.revision == revision))
+        {
+            current.insert(logical_id, entry.clone());
+        }
+    }
+    Ok(current.into_values().collect())
+}
+
 fn catalog_entry_visible<Acl>(
     entry: &OntologyCatalogEntryV1,
     options: &CatalogSearchOptions<'_>,

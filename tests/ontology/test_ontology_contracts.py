@@ -255,6 +255,58 @@ def test_catalog_global_extra_field_matches_shared_visibility_fixture() -> None:
     assert results[0].entry.is_global is True
 
 
+def test_durable_catalog_search_refreshes_and_enforces_store_scope() -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    metadata = InMemoryMetaStore()
+    tenant_id = "tenant-a"
+    project_id = "project-7"
+    provider = OntologyCatalogProvider(package, tenant_id=tenant_id, project_id=project_id)
+    provider.ingest(
+        DurableCatalogStore(
+            metadata, tenant_id=tenant_id, project_id=project_id, acl_enabled=False
+        )
+    )
+    reader = DurableCatalogStore(
+        metadata, tenant_id=tenant_id, project_id=project_id, acl_enabled=False
+    )
+    writer = DurableCatalogStore(
+        metadata, tenant_id=tenant_id, project_id=project_id, acl_enabled=False
+    )
+    writer.upsert(
+        CatalogEntry(
+            logical_id="fixture:refresh-marker",
+            provider_id="fixture:test",
+            provider_local_id="refresh-marker",
+            kind="ontology_class",
+            name="refresh marker",
+            source_fingerprint="refresh-fixture",
+            tenant_id=tenant_id,
+            project_id=project_id,
+        )
+    )
+
+    refreshed = reader.search(
+        "refresh marker",
+        tenant_id=tenant_id,
+        project_id=project_id,
+        mode="lexical",
+    )
+
+    assert [item.entry.logical_id for item in refreshed] == ["fixture:refresh-marker"]
+    assert (
+        reader.search(
+            "refresh marker",
+            tenant_id="tenant-b",
+            project_id=project_id,
+            mode="lexical",
+        )
+        == ()
+    )
+
+
 def test_ontology_provider_ingest_persists_and_reloads_shared_fixture() -> None:
     fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
     package = OntologyPackage.model_validate(

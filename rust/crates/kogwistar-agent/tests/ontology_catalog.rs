@@ -1,6 +1,6 @@
 use kogwistar_agent::{
     CatalogSearchMode, CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
-    search_catalog_entries,
+    search_catalog_entries, search_durable_catalog_entries,
 };
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::{NamedProjection, ProjectionReadStore};
@@ -280,6 +280,84 @@ fn ontology_catalog_global_extra_field_matches_shared_visibility_fixture() {
             .collect::<Vec<_>>(),
         ["catalog:shared"]
     );
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_durable_catalog_search_refreshes_and_enforces_store_scope
+#[tokio::test]
+async fn ontology_catalog_durable_search_reads_persisted_current_rows_and_checks_scope() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let memory = InMemoryStore::default();
+    fixture_provider(package_json)
+        .ingest(&memory)
+        .await
+        .unwrap();
+    let mut options = search_options(CatalogSearchMode::Lexical, None);
+    options.tenant_id = Some("tenant-a");
+    options.project_id = Some("project-7");
+    let acl = |_entry: &OntologyCatalogEntryV1, _principal: &str| true;
+    let results = search_durable_catalog_entries(
+        &memory,
+        "Thing",
+        Some("tenant-a"),
+        Some("project-7"),
+        &options,
+        &acl,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].entry.logical_id, "interop:Thing");
+
+    options.tenant_id = Some("tenant-b");
+    assert!(
+        search_durable_catalog_entries(
+            &memory,
+            "Thing",
+            Some("tenant-a"),
+            Some("project-7"),
+            &options,
+            &acl,
+            None,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    let database = std::env::temp_dir().join(format!(
+        "kogwistar-ontology-search-{}-{}.sqlite",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let sqlite = SqliteStore::open(&database).unwrap();
+    fixture_provider(package_json)
+        .ingest(&sqlite)
+        .await
+        .unwrap();
+    drop(sqlite);
+    let reopened = SqliteStore::open(&database).unwrap();
+    let mut reopened_options = search_options(CatalogSearchMode::Lexical, None);
+    reopened_options.tenant_id = Some("tenant-a");
+    reopened_options.project_id = Some("project-7");
+    let reopened_results = search_durable_catalog_entries(
+        &reopened,
+        "Thing",
+        Some("tenant-a"),
+        Some("project-7"),
+        &reopened_options,
+        &acl,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(reopened_results, results);
+    drop(reopened);
+    std::fs::remove_file(database).unwrap();
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_persists_and_reloads_shared_fixture
