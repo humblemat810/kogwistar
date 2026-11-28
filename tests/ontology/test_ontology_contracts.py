@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from kogwistar.agent import CatalogStore, DurableCatalogStore, OntologyCatalogProvider
+from kogwistar.agent import (
+    CatalogEntry,
+    CatalogStore,
+    DurableCatalogStore,
+    OntologyCatalogProvider,
+)
 from kogwistar.engine_core.in_memory_meta import InMemoryMetaStore
 from kogwistar.cli import main
 from kogwistar.ontology import (
@@ -230,6 +235,24 @@ def test_catalog_acl_filters_before_semantic_ranking() -> None:
 
     assert seen
     assert "Thing" not in seen
+
+
+def test_catalog_global_extra_field_matches_shared_visibility_fixture() -> None:
+    fixture_path = (
+        Path(__file__).parents[2]
+        / "contracts/ontology/fixtures/catalog-global-visibility-v1.json"
+    )
+    entries = tuple(
+        CatalogEntry.model_validate(item)
+        for item in json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    catalog = CatalogStore(acl_enabled=True, acl_checker=lambda _entry, _principal: True)
+    catalog.ingest_descriptors(entries)
+
+    results = catalog.search("shared resource", principal="alice")
+
+    assert [item.entry.logical_id for item in results] == ["catalog:shared"]
+    assert results[0].entry.is_global is True
 
 
 def test_ontology_provider_ingest_persists_and_reloads_shared_fixture() -> None:

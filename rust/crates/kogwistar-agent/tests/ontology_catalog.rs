@@ -47,6 +47,7 @@ fn search_entry(
         project_id: None,
         semantic_ready,
         metadata: serde_json::Value::Null,
+        extra: BTreeMap::new(),
     }
 }
 
@@ -255,6 +256,30 @@ fn ontology_catalog_semantic_search_falls_back_to_bm25_without_ranker_result() {
     let no_scores = |_query: &str, _entries: &[OntologyCatalogEntryV1]| Ok(BTreeMap::new());
     let empty = search_catalog_entries(&entries, "deploy", &options, &acl, Some(&no_scores));
     assert_eq!(empty[0].match_kind, "bm25");
+}
+
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#catalog_entry_visible; python=kogwistar/agent/catalog.py#CatalogStore._visible; fixture=contracts/ontology/fixtures/catalog-global-visibility-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_global_extra_field_matches_shared_visibility_fixture; python_test=tests/ontology/test_ontology_contracts.py#test_catalog_global_extra_field_matches_shared_visibility_fixture
+#[test]
+fn ontology_catalog_global_extra_field_matches_shared_visibility_fixture() {
+    let entries: Vec<OntologyCatalogEntryV1> = serde_json::from_str(include_str!(
+        "../../../../contracts/ontology/fixtures/catalog-global-visibility-v1.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&entries[0]).unwrap()["is_global"],
+        true
+    );
+
+    let options = search_options(CatalogSearchMode::Lexical, None);
+    let acl = |_entry: &OntologyCatalogEntryV1, _principal: &str| true;
+    let results = search_catalog_entries(&entries, "shared resource", &options, &acl, None);
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| result.entry.logical_id.as_str())
+            .collect::<Vec<_>>(),
+        ["catalog:shared"]
+    );
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_persists_and_reloads_shared_fixture

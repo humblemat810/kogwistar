@@ -40,6 +40,8 @@ pub struct OntologyCatalogEntryV1 {
     pub project_id: Option<String>,
     pub semantic_ready: bool,
     pub metadata: Value,
+    #[serde(default, flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 fn default_revision() -> i64 {
@@ -181,6 +183,7 @@ impl OntologyCatalogProvider {
                         "descriptor_kind": kind,
                         "descriptor_id": descriptor_id,
                     }),
+                    extra: BTreeMap::new(),
                 }
             })
             .collect()
@@ -565,8 +568,12 @@ fn catalog_entry_visible<Acl>(
 where
     Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
 {
-    let explicitly_global =
-        entry.metadata.get("visibility").and_then(Value::as_str) == Some("global");
+    let explicitly_global = entry
+        .extra
+        .get("is_global")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || entry.metadata.get("visibility").and_then(Value::as_str) == Some("global");
     if options.acl_enabled && options.scope.is_none() && entry.scope.is_some() && !explicitly_global
     {
         return false;
