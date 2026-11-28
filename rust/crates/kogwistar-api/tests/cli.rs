@@ -1,5 +1,132 @@
 use std::process::Command;
 
+const ONTOLOGY_PACKAGE: &str =
+    include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+const ONTOLOGY_BASE: &str =
+    include_str!("../../../../contracts/ontology/fixtures/ontology-base-v1.json");
+const ONTOLOGY_DEPENDENT: &str =
+    include_str!("../../../../contracts/ontology/fixtures/ontology-dependent-v1.json");
+
+fn run_cli(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_kogwistar-cli"))
+        .args(args)
+        .output()
+        .expect("run kogwistar-cli")
+}
+
+fn write_temp_json(name: &str, value: &serde_json::Value) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "kogwistar-ontology-{name}-{}.json",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::write(&path, serde_json::to_vec(value).unwrap()).unwrap();
+    path
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_cli_schema_and_validation
+#[test]
+fn ontology_schema_and_validation_cli_match_python_contract() {
+    let schema = run_cli(&["ontology", "schema"]);
+    assert!(schema.status.success());
+    let emitted: serde_json::Value = serde_json::from_slice(&schema.stdout).unwrap();
+    let checked_in: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../contracts/ontology/ontology_package.v1.schema.json"
+    ))
+    .unwrap();
+    assert_eq!(emitted, checked_in);
+
+    let package_path = write_temp_json("valid", &serde_json::from_str(ONTOLOGY_PACKAGE).unwrap());
+    let validated = run_cli(&[
+        "ontology",
+        "validate",
+        package_path.to_str().unwrap(),
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(package_path);
+    assert_eq!(validated.status.code(), Some(0));
+    let result: serde_json::Value = serde_json::from_slice(&validated.stdout).unwrap();
+    assert_eq!(result["valid"], true);
+    assert_eq!(result["package"]["ontology_id"], "interop");
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_cli_schema_and_validation
+#[test]
+fn ontology_cli_composes_exact_import_packages() {
+    let base_path = write_temp_json("base", &serde_json::from_str(ONTOLOGY_BASE).unwrap());
+    let dependent_path = write_temp_json(
+        "dependent",
+        &serde_json::from_str(ONTOLOGY_DEPENDENT).unwrap(),
+    );
+    let output = run_cli(&[
+        "ontology",
+        "validate",
+        dependent_path.to_str().unwrap(),
+        "--compose-with",
+        base_path.to_str().unwrap(),
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(base_path);
+    let _ = std::fs::remove_file(dependent_path);
+    assert_eq!(output.status.code(), Some(0));
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["composition"]["package_count"], 2);
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_cli_help_lists_supported_commands
+#[test]
+fn ontology_cli_help_lists_supported_command() {
+    let output = run_cli(&["--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ontology"));
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_cli_reports_shape_and_composition_exit_codes
+#[test]
+fn ontology_cli_uses_python_shape_digest_and_composition_exit_codes() {
+    let malformed_path = std::env::temp_dir().join(format!(
+        "kogwistar-ontology-malformed-{}.json",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::write(&malformed_path, "{").unwrap();
+    let malformed = run_cli(&[
+        "ontology",
+        "validate",
+        malformed_path.to_str().unwrap(),
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(malformed_path);
+    assert_eq!(malformed.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&malformed.stdout).unwrap()["valid"],
+        false
+    );
+
+    let mut invalid_digest: serde_json::Value = serde_json::from_str(ONTOLOGY_PACKAGE).unwrap();
+    invalid_digest["manifest"]["content_sha256"] = serde_json::Value::String("f".repeat(64));
+    let digest_path = write_temp_json("digest", &invalid_digest);
+    let digest = run_cli(&[
+        "ontology",
+        "validate",
+        digest_path.to_str().unwrap(),
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(digest_path);
+    assert_eq!(digest.status.code(), Some(3));
+
+    let dependent_path = write_temp_json(
+        "missing-import",
+        &serde_json::from_str(ONTOLOGY_DEPENDENT).unwrap(),
+    );
+    let composition = run_cli(&[
+        "ontology",
+        "validate",
+        dependent_path.to_str().unwrap(),
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(dependent_path);
+    assert_eq!(composition.status.code(), Some(3));
+}
+
 // Mirrors kogwistar._rust_bridge.api_cli_health through the shipped CLI binary.
 #[test]
 fn health_command_prints_selected_backend() {

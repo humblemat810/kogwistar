@@ -1,13 +1,147 @@
 use kogwistar_api::{HealthSnapshot, cli_health, validate_server_backend};
+use kogwistar_contracts::{OntologyPackageV1, compose_ontology_packages};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::ExitCode;
 
 fn usage() -> ! {
     eprintln!(
-        "usage: kogwistar-cli health [backend] | api conversation <conversation-command> [options] | api workflow <workflow-command> [options]"
+        "usage: kogwistar-cli health [backend] | ontology schema | ontology validate <path> [--compose-with <path>]... [--json] | api conversation <conversation-command> [options] | api workflow <workflow-command> [options]"
     );
     std::process::exit(2)
+}
+
+fn ontology_cli(args: &mut impl Iterator<Item = String>) -> ExitCode {
+    let Some(command) = args.next() else {
+        usage();
+    };
+    if command == "schema" {
+        if args.next().is_some() {
+            usage();
+        }
+        const SCHEMA: &str =
+            include_str!("../../../../../contracts/ontology/ontology_package.v1.schema.json");
+        println!("{SCHEMA}");
+        return ExitCode::SUCCESS;
+    }
+    if command != "validate" {
+        usage();
+    }
+    let Some(path) = args.next() else {
+        eprintln!("missing ontology package path");
+        usage();
+    };
+    let mut compose_with = Vec::new();
+    let mut json_output = false;
+    while let Some(option) = args.next() {
+        match option.as_str() {
+            "--json" => json_output = true,
+            "--compose-with" => {
+                let Some(value) = args.next() else {
+                    eprintln!("missing value for option: --compose-with");
+                    usage();
+                };
+                if value.starts_with("--") {
+                    eprintln!("missing value for option: --compose-with");
+                    usage();
+                }
+                compose_with.push(value);
+            }
+            _ => {
+                eprintln!("unrecognized argument: {option}");
+                usage();
+            }
+        }
+    }
+    validate_ontology_cli(&path, &compose_with, json_output)
+}
+
+fn validate_ontology_cli(path: &str, dependency_paths: &[String], json_output: bool) -> ExitCode {
+    let mut packages = Vec::new();
+    let mut diagnostics = Vec::new();
+    let paths = std::iter::once(path).chain(dependency_paths.iter().map(String::as_str));
+    let mut exit_code = 0;
+    for current_path in paths {
+        let parsed = std::fs::read_to_string(current_path)
+            .map_err(|error| error.to_string())
+            .and_then(|source| {
+                OntologyPackageV1::from_json(&source).map_err(|error| error.to_string())
+            });
+        match parsed {
+            Ok(package) => packages.push(package),
+            Err(message) => {
+                if message.contains("content_sha256 mismatch") {
+                    exit_code = exit_code.max(3);
+                } else {
+                    exit_code = exit_code.max(2);
+                }
+                diagnostics.push(serde_json::json!({"path": current_path, "message": message}));
+            }
+        }
+    }
+    let primary = packages.first();
+    let composition = if diagnostics.is_empty() && !packages.is_empty() {
+        match compose_ontology_packages(&packages, &[packages[0].manifest.ontology_id.as_str()]) {
+            Ok(view) => Some(view),
+            Err(error) => {
+                exit_code = 3;
+                diagnostics.push(serde_json::json!({"message": error.to_string()}));
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    if json_output {
+        let mut result = serde_json::json!({
+            "valid": diagnostics.is_empty(),
+            "path": path,
+            "errors": diagnostics.iter().take(20).cloned().collect::<Vec<_>>(),
+        });
+        if let Some(package) = primary {
+            result["package"] = serde_json::json!({
+                "ontology_id": package.manifest.ontology_id,
+                "version": package.manifest.version,
+                "content_sha256": package.manifest.content_sha256,
+                "descriptor_count": package.descriptors.len(),
+            });
+        }
+        if let Some(view) = composition {
+            result["composition"] = serde_json::json!({
+                "package_count": view.package_identities.len(),
+                "descriptor_count": view.descriptors.len(),
+                "composition_sha256": view.composition_sha256,
+            });
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).expect("serialize ontology result")
+        );
+    } else if !diagnostics.is_empty() {
+        println!("invalid ontology package: {path}");
+        for item in diagnostics.iter().take(20) {
+            println!(
+                "- {}",
+                item["message"].as_str().unwrap_or("validation failed")
+            );
+        }
+    } else if let Some(package) = primary {
+        println!(
+            "valid ontology package: {}@{} ({} descriptors)",
+            package.manifest.ontology_id,
+            package.manifest.version,
+            package.descriptors.len()
+        );
+        if let Some(view) = composition {
+            println!(
+                "valid composition: {} packages, {} descriptors",
+                view.package_identities.len(),
+                view.descriptors.len()
+            );
+        }
+    }
+    ExitCode::from(exit_code)
 }
 
 fn health(backend: String) -> ExitCode {
@@ -916,6 +1050,12 @@ fn workflow_api_command(mut args: impl Iterator<Item = String>) -> ExitCode {
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
+        Some("--help" | "-h") => {
+            println!(
+                "usage: kogwistar-cli health [backend] | ontology schema | ontology validate <path> [--compose-with <path>]... [--json] | api conversation ... | api workflow ..."
+            );
+            ExitCode::SUCCESS
+        }
         Some("health") => {
             let backend = args.next().unwrap_or_else(|| "sqlite".to_owned());
             if args.next().is_some() {
@@ -923,6 +1063,7 @@ fn main() -> ExitCode {
             }
             health(backend)
         }
+        Some("ontology") => ontology_cli(&mut args),
         Some("api") => match args.next().as_deref() {
             Some("conversation") => conversation_api_command(args),
             Some("workflow") => workflow_api_command(args),
