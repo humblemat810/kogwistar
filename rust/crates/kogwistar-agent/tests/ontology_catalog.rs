@@ -2,9 +2,11 @@ use kogwistar_agent::{OntologyCatalogEntryV1, OntologyCatalogProvider, rank_sema
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::ProjectionReadStore;
 use kogwistar_store_memory::InMemoryStore;
+use kogwistar_store_sqlite::SqliteStore;
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-fn provider(package_json: &str) -> OntologyCatalogProvider {
+fn fixture_provider(package_json: &str) -> OntologyCatalogProvider {
     OntologyCatalogProvider::new(
         OntologyPackageV1::from_json(package_json).unwrap(),
         Some("tenant-a".to_owned()),
@@ -17,7 +19,7 @@ fn provider(package_json: &str) -> OntologyCatalogProvider {
 fn ontology_provider_projects_python_compatible_catalog_fields() {
     let package_json =
         include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
-    let entries = provider(package_json).catalog_entries();
+    let entries = fixture_provider(package_json).catalog_entries();
     let thing = entries.iter().find(|entry| entry.name == "Thing").unwrap();
 
     assert_eq!(thing.logical_id, "interop:Thing");
@@ -41,7 +43,7 @@ fn ontology_provider_projects_python_compatible_catalog_fields() {
 fn ontology_catalog_acl_filters_candidates_before_semantic_ranking() {
     let package_json =
         include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
-    let mut entries = provider(package_json).catalog_entries();
+    let mut entries = fixture_provider(package_json).catalog_entries();
     for entry in &mut entries {
         entry.semantic_ready = true;
     }
@@ -71,7 +73,7 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
     let package_json =
         include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
     let store = InMemoryStore::default();
-    let provider = provider(package_json);
+    let provider = fixture_provider(package_json);
 
     let entries = provider.ingest(&store).await.unwrap();
     let rows = store
@@ -106,6 +108,37 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
         })
         .unwrap();
     assert_eq!(pointer.payload["current_revision"], 1);
+
+    let database = std::env::temp_dir().join(format!(
+        "kogwistar-ontology-{}-{}.sqlite",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let sqlite = SqliteStore::open(&database).unwrap();
+    fixture_provider(package_json)
+        .ingest(&sqlite)
+        .await
+        .unwrap();
+    let sqlite_rows = sqlite
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
+    assert_eq!(sqlite_rows.len(), 6);
+    drop(sqlite);
+    let reopened = SqliteStore::open(&database).unwrap();
+    assert_eq!(
+        reopened
+            .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+            .await
+            .unwrap()
+            .len(),
+        6
+    );
+    drop(reopened);
+    std::fs::remove_file(database).unwrap();
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_is_idempotent_and_scope_isolated
@@ -114,7 +147,7 @@ async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
     let package_json =
         include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
     let store = InMemoryStore::default();
-    let first = provider(package_json);
+    let first = fixture_provider(package_json);
 
     first.ingest(&store).await.unwrap();
     first.ingest(&store).await.unwrap();
@@ -150,4 +183,26 @@ async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
             .len(),
         6
     );
+
+    let sqlite = SqliteStore::open(":memory:").unwrap();
+    let sqlite_provider = fixture_provider(package_json);
+    sqlite_provider.ingest(&sqlite).await.unwrap();
+    sqlite_provider.ingest(&sqlite).await.unwrap();
+    for (tenant_id, project_id) in [
+        ("tenant-a", "project-7"),
+        ("tenant-b", "project-7"),
+        ("tenant-a", "project-8"),
+    ] {
+        let scoped = OntologyCatalogProvider::new(
+            OntologyPackageV1::from_json(package_json).unwrap(),
+            Some(tenant_id.to_owned()),
+            Some(project_id.to_owned()),
+        );
+        if tenant_id != "tenant-a" || project_id != "project-7" {
+            scoped.ingest(&sqlite).await.unwrap();
+        }
+        let namespace =
+            format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
+        assert_eq!(sqlite.named_projections(&namespace).await.unwrap().len(), 6);
+    }
 }
