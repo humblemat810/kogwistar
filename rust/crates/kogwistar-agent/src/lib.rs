@@ -25,9 +25,11 @@ pub use harness::{
 pub use hooks::{HookEffect, HookFailureMode, HookRegistry, HookResult, HookSpec};
 pub use limits::{AgentBudgetPolicy, budget_hints, refresh_budget_hints};
 pub use ontology_catalog::{
-    CatalogSearchMode, CatalogSearchOptions, CatalogSearchResultV1, OntologyCatalogEntryV1,
-    OntologyCatalogError, OntologyCatalogProvider, OntologyCatalogSearchResultV1,
-    rank_semantic_candidates, search_catalog_entries, search_durable_catalog_entries,
+    CatalogBrowseOptions, CatalogGroupTreeOptions, CatalogGroupV1, CatalogSearchMode,
+    CatalogSearchOptions, CatalogSearchResultV1, OntologyCatalogEntryV1, OntologyCatalogError,
+    OntologyCatalogProvider, OntologyCatalogSearchResultV1, browse_durable_catalog_entries,
+    group_tree_durable_catalog, rank_semantic_candidates, search_catalog_entries,
+    search_durable_catalog_entries,
 };
 pub use profile::{AgentProfile, AgentWorkflowMode};
 pub use providers::{

@@ -1,0 +1,105 @@
+{
+  "schema_version": "catalog-read-surface/v1",
+  "entries": [
+    {
+      "logical_id": "catalog:alpha",
+      "provider_id": "fixture",
+      "provider_local_id": "alpha",
+      "kind": "tool",
+      "name": "Alpha",
+      "provider_version": "v1",
+      "summary": "first visible entry",
+      "version": "v1",
+      "source_fingerprint": "alpha-v1",
+      "revision": 1,
+      "group_ids": ["group:ops"],
+      "group_parent_ids": [],
+      "tags": [],
+      "aliases": [],
+      "required_capabilities": [],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7",
+      "semantic_ready": false,
+      "metadata": {}
+    },
+    {
+      "logical_id": "catalog:beta",
+      "provider_id": "fixture",
+      "provider_local_id": "beta",
+      "kind": "tool",
+      "name": "Beta",
+      "provider_version": "v1",
+      "summary": "second visible entry",
+      "version": "v1",
+      "source_fingerprint": "beta-v1",
+      "revision": 1,
+      "group_ids": ["group:ops"],
+      "group_parent_ids": [],
+      "tags": [],
+      "aliases": [],
+      "required_capabilities": [],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7",
+      "semantic_ready": false,
+      "metadata": {}
+    },
+    {
+      "logical_id": "catalog:private",
+      "provider_id": "fixture",
+      "provider_local_id": "private",
+      "kind": "tool",
+      "name": "Private",
+      "provider_version": "v1",
+      "summary": "denied entry",
+      "version": "v1",
+      "source_fingerprint": "private-v1",
+      "revision": 1,
+      "group_ids": ["group:ops"],
+      "group_parent_ids": [],
+      "tags": [],
+      "aliases": [],
+      "required_capabilities": [],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7",
+      "semantic_ready": false,
+      "metadata": {}
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "group:root",
+      "name": "Root",
+      "parent_ids": [],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7"
+    },
+    {
+      "group_id": "group:child",
+      "name": "Child",
+      "parent_ids": ["group:root"],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7"
+    },
+    {
+      "group_id": "group:grandchild",
+      "name": "Grandchild",
+      "parent_ids": ["group:child"],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7"
+    },
+    {
+      "group_id": "group:private",
+      "name": "Private Group",
+      "parent_ids": ["group:root"],
+      "scope": "team",
+      "tenant_id": "tenant-a",
+      "project_id": "project-7"
+    }
+  ]
+}

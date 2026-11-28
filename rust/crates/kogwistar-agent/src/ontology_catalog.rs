@@ -86,6 +86,38 @@ pub struct CatalogSearchOptions<'a> {
     pub limit: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct CatalogBrowseOptions<'a> {
+    pub principal: &'a str,
+    pub scope: Option<&'a str>,
+    pub tenant_id: Option<&'a str>,
+    pub project_id: Option<&'a str>,
+    pub acl_enabled: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CatalogGroupTreeOptions<'a> {
+    pub principal: &'a str,
+    pub scope: Option<&'a str>,
+    pub tenant_id: Option<&'a str>,
+    pub project_id: Option<&'a str>,
+    pub acl_enabled: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CatalogGroupV1 {
+    pub group_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub parent_ids: Vec<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub tenant_id: Option<String>,
+    #[serde(default)]
+    pub project_id: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CatalogSearchResultV1 {
     pub entry: OntologyCatalogEntryV1,
@@ -592,6 +624,140 @@ where
     ))
 }
 
+/// Browse current durable entries with Python `DurableCatalogStore.browse` filtering.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#browse_durable_catalog_entries; python=kogwistar/agent/catalog.py#DurableCatalogStore.browse; fixture=contracts/golden/catalog-read-surface-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_browse_matches_shared_v1_fixture; python_test=tests/agent/test_agent_durable_projections.py#test_durable_catalog_browse_matches_shared_v1_fixture
+pub async fn browse_durable_catalog_entries<S, Acl>(
+    store: &S,
+    store_tenant_id: Option<&str>,
+    store_project_id: Option<&str>,
+    group_id: Option<&str>,
+    options: &CatalogBrowseOptions<'_>,
+    acl: &Acl,
+) -> Result<Vec<OntologyCatalogEntryV1>, OntologyCatalogError>
+where
+    S: ProjectionReadStore,
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
+    if store_tenant_id.is_some_and(|tenant| options.tenant_id != Some(tenant))
+        || store_project_id.is_some_and(|project| options.project_id != Some(project))
+    {
+        return Ok(Vec::new());
+    }
+    let namespace = scoped_projection_namespace(store_tenant_id, store_project_id);
+    let rows = store.named_projections(&namespace).await?;
+    let exact_store_scope = store_tenant_id.is_some() || store_project_id.is_some();
+    let expected_tenant = if exact_store_scope {
+        store_tenant_id
+    } else {
+        options.tenant_id
+    };
+    let expected_project = if exact_store_scope {
+        store_project_id
+    } else {
+        options.project_id
+    };
+    let mut entries: Vec<_> = current_catalog_entries(&rows)?
+        .into_iter()
+        .filter(|entry| {
+            catalog_entry_visible_fields(
+                entry,
+                options.principal,
+                options.scope,
+                expected_tenant,
+                expected_project,
+                options.acl_enabled,
+                acl,
+            ) && group_id.map_or(true, |group| entry.group_ids.iter().any(|id| id == group))
+        })
+        .collect();
+    entries.sort_by(|left, right| left.logical_id.cmp(&right.logical_id));
+    Ok(entries)
+}
+
+/// Browse durable catalog groups; root selection returns root and direct children only.
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#group_tree_durable_catalog; python=kogwistar/agent/catalog.py#DurableCatalogStore.group_tree; fixture=contracts/golden/catalog-read-surface-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_catalog_durable_group_tree_matches_shared_v1_fixture; python_test=tests/agent/test_agent_durable_projections.py#test_durable_catalog_group_tree_matches_shared_v1_fixture
+pub async fn group_tree_durable_catalog<S, GroupAcl>(
+    store: &S,
+    store_tenant_id: Option<&str>,
+    store_project_id: Option<&str>,
+    root_id: Option<&str>,
+    options: &CatalogGroupTreeOptions<'_>,
+    acl: &GroupAcl,
+) -> Result<Vec<CatalogGroupV1>, OntologyCatalogError>
+where
+    S: ProjectionReadStore,
+    GroupAcl: Fn(&CatalogGroupV1, &str) -> bool,
+{
+    if store_tenant_id.is_some_and(|tenant| options.tenant_id != Some(tenant))
+        || store_project_id.is_some_and(|project| options.project_id != Some(project))
+    {
+        return Ok(Vec::new());
+    }
+    let namespace = scoped_projection_namespace(store_tenant_id, store_project_id);
+    let rows = store.named_projections(&namespace).await?;
+    let exact_store_scope = store_tenant_id.is_some() || store_project_id.is_some();
+    let expected_tenant = if exact_store_scope {
+        store_tenant_id
+    } else {
+        options.tenant_id
+    };
+    let expected_project = if exact_store_scope {
+        store_project_id
+    } else {
+        options.project_id
+    };
+    let mut groups = Vec::new();
+    for row in rows {
+        let Some(value) = row.payload.get("group") else {
+            continue;
+        };
+        let group: CatalogGroupV1 = serde_json::from_value(value.clone())?;
+        if catalog_group_visible(&group, options, expected_tenant, expected_project, acl)
+            && root_id.map_or(true, |root| {
+                group.group_id == root || group.parent_ids.iter().any(|parent| parent == root)
+            })
+        {
+            groups.push(group);
+        }
+    }
+    groups.sort_by(|left: &CatalogGroupV1, right| left.group_id.cmp(&right.group_id));
+    Ok(groups)
+}
+
+fn catalog_group_visible<Acl>(
+    group: &CatalogGroupV1,
+    options: &CatalogGroupTreeOptions<'_>,
+    expected_tenant: Option<&str>,
+    expected_project: Option<&str>,
+    acl: &Acl,
+) -> bool
+where
+    Acl: Fn(&CatalogGroupV1, &str) -> bool,
+{
+    if options.acl_enabled && options.scope.is_none() && group.scope.is_some() {
+        return false;
+    }
+    if options
+        .scope
+        .is_some_and(|scope| group.scope.as_deref().is_some_and(|value| value != scope))
+    {
+        return false;
+    }
+    if options.acl_enabled && expected_tenant.is_none() && group.tenant_id.is_some() {
+        return false;
+    }
+    if expected_tenant.is_some_and(|tenant| group.tenant_id.as_deref() != Some(tenant)) {
+        return false;
+    }
+    if options.acl_enabled && expected_project.is_none() && group.project_id.is_some() {
+        return false;
+    }
+    if expected_project.is_some_and(|project| group.project_id.as_deref() != Some(project)) {
+        return false;
+    }
+    !options.acl_enabled || acl(group, options.principal)
+}
+
 fn current_catalog_entries(
     rows: &[kogwistar_store::NamedProjection],
 ) -> Result<Vec<OntologyCatalogEntryV1>, serde_json::Error> {
@@ -645,49 +811,60 @@ fn catalog_entry_visible<Acl>(
 where
     Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
 {
+    catalog_entry_visible_fields(
+        entry,
+        options.principal,
+        options.scope,
+        options.tenant_id,
+        options.project_id,
+        options.acl_enabled,
+        acl,
+    )
+}
+
+fn catalog_entry_visible_fields<Acl>(
+    entry: &OntologyCatalogEntryV1,
+    principal: &str,
+    scope: Option<&str>,
+    tenant_id: Option<&str>,
+    project_id: Option<&str>,
+    acl_enabled: bool,
+    acl: &Acl,
+) -> bool
+where
+    Acl: Fn(&OntologyCatalogEntryV1, &str) -> bool,
+{
     let explicitly_global = entry
         .extra
         .get("is_global")
         .and_then(Value::as_bool)
         .unwrap_or(false)
         || entry.metadata.get("visibility").and_then(Value::as_str) == Some("global");
-    if options.acl_enabled && options.scope.is_none() && entry.scope.is_some() && !explicitly_global
-    {
+    if acl_enabled && scope.is_none() && entry.scope.is_some() && !explicitly_global {
         return false;
     }
-    if options
-        .scope
-        .is_some_and(|scope| entry.scope.as_deref().is_some_and(|value| value != scope))
-    {
+    if scope.is_some_and(|scope| entry.scope.as_deref().is_some_and(|value| value != scope)) {
         return false;
     }
-    if options.acl_enabled
-        && options.tenant_id.is_none()
-        && entry.tenant_id.is_some()
-        && !explicitly_global
-    {
+    if acl_enabled && tenant_id.is_none() && entry.tenant_id.is_some() && !explicitly_global {
         return false;
     }
-    if options.tenant_id.is_some_and(|expected| {
+    if tenant_id.is_some_and(|expected| {
         entry.tenant_id.as_deref() != Some(expected)
             && !(entry.tenant_id.is_none() && explicitly_global)
     }) {
         return false;
     }
-    if options.acl_enabled
-        && options.project_id.is_none()
-        && entry.project_id.is_some()
-        && !explicitly_global
-    {
+    if acl_enabled && project_id.is_none() && entry.project_id.is_some() && !explicitly_global {
         return false;
     }
-    if options.project_id.is_some_and(|expected| {
+    if project_id.is_some_and(|expected| {
         entry.project_id.as_deref() != Some(expected)
             && !(entry.project_id.is_none() && explicitly_global)
     }) {
         return false;
     }
-    !options.acl_enabled || acl(entry, options.principal)
+    !acl_enabled || acl(entry, principal)
 }
 
 fn catalog_entry_aliases(entry: &OntologyCatalogEntryV1) -> Vec<String> {

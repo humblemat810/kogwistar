@@ -1,9 +1,13 @@
 use kogwistar_agent::{
-    CatalogSearchMode, CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
-    search_catalog_entries, search_durable_catalog_entries,
+    CatalogBrowseOptions, CatalogGroupTreeOptions, CatalogGroupV1, CatalogSearchMode,
+    CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
+    browse_durable_catalog_entries, group_tree_durable_catalog, search_catalog_entries,
+    search_durable_catalog_entries,
 };
 use kogwistar_contracts::OntologyPackageV1;
-use kogwistar_store::{NamedProjection, ProjectionReadStore};
+use kogwistar_store::{
+    NamedProjection, NamedProjectionWrite, ProjectionReadStore, ProjectionWriteStore,
+};
 use kogwistar_store_memory::InMemoryStore;
 use kogwistar_store_postgres::PostgresStore;
 use kogwistar_store_sqlite::SqliteStore;
@@ -79,6 +83,59 @@ fn projection_signature(rows: &[NamedProjection]) -> BTreeMap<String, serde_json
             )
         })
         .collect()
+}
+
+fn fixture_projection_write(value: serde_json::Value) -> NamedProjectionWrite {
+    NamedProjectionWrite {
+        payload: value.as_object().unwrap().clone(),
+        last_authoritative_seq: 1,
+        last_materialized_seq: 1,
+        projection_schema_version: 1,
+        materialization_status: "ready".to_owned(),
+    }
+}
+
+async fn seed_catalog_read_fixture<S: ProjectionWriteStore>(store: &S, source: &str) {
+    let fixture: serde_json::Value = serde_json::from_str(source).unwrap();
+    let namespace = "agent_catalog:tenant=value:tenant-a:project=value:project-7";
+    for entry in fixture["entries"].as_array().unwrap() {
+        let logical_id = entry["logical_id"].as_str().unwrap();
+        store
+            .replace_named_projection(
+                namespace,
+                &format!("fixture-revision:{logical_id}"),
+                fixture_projection_write(serde_json::json!({
+                    "record_kind": "catalog_revision",
+                    "logical_id": logical_id,
+                    "entry": entry,
+                })),
+            )
+            .await
+            .unwrap();
+        store
+            .replace_named_projection(
+                namespace,
+                &format!("fixture-current:{logical_id}"),
+                fixture_projection_write(serde_json::json!({
+                    "record_kind": "catalog_current",
+                    "logical_id": logical_id,
+                    "current_revision": 1,
+                })),
+            )
+            .await
+            .unwrap();
+    }
+    for group in fixture["groups"].as_array().unwrap() {
+        let group_id = group["group_id"].as_str().unwrap();
+        store
+            .replace_named_projection(
+                namespace,
+                &format!("fixture-group:{group_id}"),
+                fixture_projection_write(serde_json::json!({ "group": group })),
+            )
+            .await
+            .unwrap();
+    }
 }
 
 fn disposable_postgres_schema() -> String {
@@ -360,6 +417,112 @@ async fn ontology_catalog_durable_search_reads_persisted_current_rows_and_checks
     std::fs::remove_file(database).unwrap();
 }
 
+// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_browse_matches_shared_v1_fixture
+#[tokio::test]
+async fn ontology_catalog_durable_browse_matches_shared_v1_fixture() {
+    let store = InMemoryStore::default();
+    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    seed_catalog_read_fixture(&store, fixture).await;
+    let options = CatalogBrowseOptions {
+        principal: "alice",
+        scope: Some("team"),
+        tenant_id: Some("tenant-a"),
+        project_id: Some("project-7"),
+        acl_enabled: true,
+    };
+    let acl = |entry: &OntologyCatalogEntryV1, principal: &str| {
+        principal == "alice" && entry.logical_id != "catalog:private"
+    };
+    let visible = browse_durable_catalog_entries(
+        &store,
+        Some("tenant-a"),
+        Some("project-7"),
+        Some("group:ops"),
+        &options,
+        &acl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        visible
+            .iter()
+            .map(|entry| entry.logical_id.as_str())
+            .collect::<Vec<_>>(),
+        ["catalog:alpha", "catalog:beta"]
+    );
+
+    let wrong_scope = CatalogBrowseOptions {
+        scope: Some("other"),
+        ..options
+    };
+    assert!(
+        browse_durable_catalog_entries(
+            &store,
+            Some("tenant-a"),
+            Some("project-7"),
+            Some("group:ops"),
+            &wrong_scope,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+}
+
+// Python: tests/agent/test_agent_durable_projections.py::test_durable_catalog_group_tree_matches_shared_v1_fixture
+#[tokio::test]
+async fn ontology_catalog_durable_group_tree_matches_shared_v1_fixture() {
+    let store = InMemoryStore::default();
+    let fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    seed_catalog_read_fixture(&store, fixture).await;
+    let options = CatalogGroupTreeOptions {
+        principal: "alice",
+        scope: Some("team"),
+        tenant_id: Some("tenant-a"),
+        project_id: Some("project-7"),
+        acl_enabled: true,
+    };
+    let acl = |group: &CatalogGroupV1, principal: &str| {
+        principal == "alice" && group.group_id != "group:private"
+    };
+    let visible = group_tree_durable_catalog(
+        &store,
+        Some("tenant-a"),
+        Some("project-7"),
+        Some("group:root"),
+        &options,
+        &acl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        visible
+            .iter()
+            .map(|group| group.group_id.as_str())
+            .collect::<Vec<_>>(),
+        ["group:child", "group:root"]
+    );
+
+    let denied = CatalogGroupTreeOptions {
+        principal: "bob",
+        ..options
+    };
+    assert!(
+        group_tree_durable_catalog(
+            &store,
+            Some("tenant-a"),
+            Some("project-7"),
+            Some("group:root"),
+            &denied,
+            &acl,
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn ontology_catalog_durable_search_uses_live_postgres_projection_store() {
     let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") else {
@@ -397,6 +560,52 @@ async fn ontology_catalog_durable_search_uses_live_postgres_projection_store() {
             .collect::<Vec<_>>(),
         ["interop:Thing"]
     );
+
+    let read_fixture = include_str!("../../../../contracts/golden/catalog-read-surface-v1.json");
+    seed_catalog_read_fixture(&postgres, read_fixture).await;
+    let browse_options = CatalogBrowseOptions {
+        principal: "alice",
+        scope: Some("team"),
+        tenant_id: Some("tenant-a"),
+        project_id: Some("project-7"),
+        acl_enabled: true,
+    };
+    let browse_acl = |entry: &OntologyCatalogEntryV1, principal: &str| {
+        principal == "alice" && entry.logical_id != "catalog:private"
+    };
+    let browsed = browse_durable_catalog_entries(
+        &postgres,
+        Some("tenant-a"),
+        Some("project-7"),
+        Some("group:ops"),
+        &browse_options,
+        &browse_acl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(browsed.len(), 2);
+
+    let group_options = CatalogGroupTreeOptions {
+        principal: "alice",
+        scope: Some("team"),
+        tenant_id: Some("tenant-a"),
+        project_id: Some("project-7"),
+        acl_enabled: true,
+    };
+    let group_acl = |group: &CatalogGroupV1, principal: &str| {
+        principal == "alice" && group.group_id != "group:private"
+    };
+    let groups = group_tree_durable_catalog(
+        &postgres,
+        Some("tenant-a"),
+        Some("project-7"),
+        Some("group:root"),
+        &group_options,
+        &group_acl,
+    )
+    .await
+    .unwrap();
+    assert_eq!(groups.len(), 2);
 
     drop(postgres);
     drop_postgres_schema(&dsn, &schema).await;
