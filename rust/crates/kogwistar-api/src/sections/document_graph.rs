@@ -578,7 +578,7 @@ async fn embed_document_projection(
     provider: Option<&dyn EmbeddingProvider>,
 ) -> Result<DocumentProjectionUpsert, ()> {
     let Some(provider) = provider else {
-        return Ok(write);
+        return Err(());
     };
     let profile = provider.profile();
     profile.validate().map_err(|_| ())?;
@@ -597,6 +597,29 @@ async fn embed_document_projection(
     write.record.embedding = Some(vector);
     write.embedding_dim = profile.dimension;
     Ok(write)
+}
+
+#[cfg(test)]
+mod document_embedding_contract_tests {
+    use super::embed_document_projection;
+    use kogwistar_store::{DocumentProjectionUpsert, GraphRecord};
+    use serde_json::Map;
+
+    #[tokio::test]
+    async fn document_projection_requires_embedding_provider() {
+        let write = DocumentProjectionUpsert {
+            scope: Default::default(),
+            record: GraphRecord {
+                id: "ocr-doc".to_owned(),
+                document: Some("normalized OCR text".to_owned()),
+                metadata: Map::new(),
+                embedding: None,
+            },
+            embedding_dim: 0,
+        };
+
+        assert!(embed_document_projection(write, None).await.is_err());
+    }
 }
 
 fn graph_upsert_request(

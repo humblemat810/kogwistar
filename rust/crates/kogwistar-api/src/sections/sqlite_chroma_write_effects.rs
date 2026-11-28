@@ -259,7 +259,7 @@ impl SqliteRunApplicationService {
                 return effect_error(
                     StatusCode::BAD_GATEWAY,
                     "KOGWISTAR_EMBEDDING_FAILED",
-                    "The configured embedding provider returned an invalid result or failed",
+                    "An embedding provider is required and must return a valid result",
                 );
             }
         };
