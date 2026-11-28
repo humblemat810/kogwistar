@@ -204,15 +204,52 @@ async fn sqlite_document_vector_worker_retries_after_store_reopen() {
 async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma() {
     use kogwistar_store::VectorCollectionStore;
 
+    struct FixedEmbeddingProvider;
+    impl kogwistar_engine::embedding::EmbeddingProvider for FixedEmbeddingProvider {
+        fn profile(&self) -> &kogwistar_engine::embedding::EmbeddingProfile {
+            static PROFILE: std::sync::OnceLock<kogwistar_engine::embedding::EmbeddingProfile> =
+                std::sync::OnceLock::new();
+            PROFILE.get_or_init(|| kogwistar_engine::embedding::EmbeddingProfile {
+                provider: "test".to_owned(),
+                model: "live-chroma-fixture".to_owned(),
+                dimension: 3,
+                similarity_metric: "cosine".to_owned(),
+                endpoint_fingerprint: None,
+                max_sequence_length: None,
+                crop_token_budget: None,
+                tokenizer_fingerprint: None,
+                crop_policy: None,
+                embedding_kind: None,
+                model_revision: None,
+                preprocessing_fingerprint: None,
+                max_image_patches: None,
+            })
+        }
+
+        fn embed<'a>(
+            &'a self,
+            texts: &'a [String],
+        ) -> kogwistar_engine::embedding::EmbeddingFuture<'a> {
+            Box::pin(async move { Ok(texts.iter().map(|_| vec![0.6, 0.8, 0.0]).collect()) })
+        }
+    }
+
     let endpoint = std::env::var("KOGWISTAR_TEST_CHROMA_URL")
         .expect("set KOGWISTAR_TEST_CHROMA_URL to a disposable Chroma service");
     let collection = format!("kogwistar-doc-{}", uuid::Uuid::new_v4().simple());
+    let chroma_config = |name: String| kogwistar_store_chroma::ChromaStoreConfig {
+        endpoint: endpoint.clone(),
+        collection: name,
+        ..Default::default()
+    };
+    let graph = kogwistar_store_chroma::ChromaGraphStore::connect_entity_collections(
+        chroma_config(format!("kogwistar-doc-n-{}", uuid::Uuid::new_v4().simple())),
+        chroma_config(format!("kogwistar-doc-e-{}", uuid::Uuid::new_v4().simple())),
+    )
+    .await
+    .expect("connect live Chroma graph collections");
     let index = kogwistar_store_chroma::ChromaVectorCollectionStore::connect(
-        kogwistar_store_chroma::ChromaStoreConfig {
-            endpoint,
-            collection: collection.clone(),
-            ..Default::default()
-        },
+        chroma_config(collection.clone()),
     )
     .await
     .expect("connect disposable live Chroma collection");
@@ -220,19 +257,54 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         "kogwistar-document-vector-live-{}.sqlite",
         uuid::Uuid::new_v4().simple()
     ));
-    let store = SqliteStore::open(&path).unwrap();
-    queue_document_projection(&store, "live-doc", "workspace-live");
+    let service = SqliteRunApplicationService::open(&path)
+        .unwrap()
+        .with_chroma_graph(graph)
+        .with_chroma_document_index(index.clone(), collection.clone())
+        .with_embedding_provider(Arc::new(FixedEmbeddingProvider));
+    let upsert = service
+        .execute(ApiEffectRequest {
+            contract_version: 1,
+            method: "POST".to_owned(),
+            path_and_query: "/api/document".to_owned(),
+            body: serde_json::to_vec(&json!({
+                "contract_version": 1,
+                "doc_id": "live-doc",
+                "doc_type": "text",
+                "content": "OCR content for live-doc",
+                "metadata": {"origin": "live-smoke"}
+            }))
+            .unwrap(),
+            principal: json!({
+                "sub": "live-owner",
+                "user_id": "live-owner",
+                "role": "rw",
+                "ns": ["tenant-a"],
+                "storage_ns": "tenant-a",
+                "workspace": "workspace-live",
+                "graph_space": "knowledge",
+                "capabilities": ["write_graph"]
+            }),
+        })
+        .await;
+    assert_eq!(upsert.status, StatusCode::OK.as_u16());
+    let store = &service.store;
+    let queued = store
+        .list_index_jobs(
+            Some("tenant-a"),
+            Some("PENDING"),
+            Some("document"),
+            Some("live-doc"),
+            Some("document_embedding"),
+            10,
+        )
+        .unwrap();
+    assert_eq!(queued.len(), 1, "API write must durably enqueue projection");
 
-    let summary = SqliteRunApplicationService::run_sqlite_document_vector_projection_jobs_once(
-        &store,
-        &index,
-        &collection,
-        10,
-        30,
-        Some("tenant-a"),
-    )
-    .await
-    .expect("project queued document into live Chroma");
+    let summary = service
+        .run_document_embedding_projection_jobs_once(10, 30, Some("tenant-a"))
+        .await
+        .expect("project queued document into live Chroma");
     assert_eq!(summary.projected, 1);
     assert_eq!(summary.failed, 0);
 
@@ -275,6 +347,6 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         .await
         .expect("remove live smoke record");
 
-    drop(store);
+    drop(service);
     remove_test_sqlite(&path);
 }
