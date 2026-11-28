@@ -365,7 +365,13 @@ class DocParseOut(BaseModel):
 
 @tool_roles({Role.RW})
 @require_ns(NameSpace.DOCS)
-@mcp.tool()
+@mcp.tool(
+    description=(
+        "Deprecated: legacy in-process Gemini parser retained for compatibility. "
+        "Use the kg-doc-parser ingestion workflow and publish its validated graph "
+        "through the Kogwistar document API."
+    )
+)
 def doc_parse(inp: DocParseIn) -> DocParseOut:
     require_role("rw")
     doc = Document(
@@ -445,7 +451,12 @@ def document_id_from_file_name(file_name: str) -> DocIdsOut:
 
 @tool_roles({Role.RW})
 @require_ns(NameSpace.DOCS)
-@mcp.tool()
+@mcp.tool(
+    description=(
+        "Deprecated: legacy source-document MCP wrapper retained for compatibility. "
+        "Use the kg-doc-parser workflow with Kogwistar REST POST /api/document."
+    )
+)
 def store_document(inp: DocParseIn) -> DocStoreOut:
     require_role("rw")
     eng = engine.get()
@@ -465,7 +476,12 @@ def store_document(inp: DocParseIn) -> DocStoreOut:
 
 @tool_roles({Role.RW})
 @require_ns(NameSpace.DOCS)
-@mcp.tool()
+@mcp.tool(
+    description=(
+        "Deprecated: legacy LLM graph-extraction helper retained for compatibility. "
+        "Use the kg-doc-parser workflow to extract and publish validated graph data."
+    )
+)
 def kg_extract(inp: KGExtractIn) -> KGExtractOut:
     require_role("rw")
     eng = engine.get()

@@ -22,10 +22,18 @@ async def test_mcp_chat_tool_visibility_by_namespace(monkeypatch, engine_triplet
 
     with _claims("rw", "docs"):
         tools = await server.mcp.list_tools()
-        names = {tool.name for tool in tools}
+        by_name = {tool.name: tool for tool in tools}
+        names = set(by_name)
         assert "doc_parse" in names
         assert "kg_extract" in names
         assert "store_document" in names
+        assert "Deprecated" in by_name["doc_parse"].description
+        assert "kg-doc-parser" in by_name["doc_parse"].description
+        assert "Deprecated" in by_name["kg_extract"].description
+        assert "kg-doc-parser" in by_name["kg_extract"].description
+        assert "Deprecated" in by_name["store_document"].description
+        assert "/api/document" in by_name["store_document"].description
+        assert "Deprecated" not in (by_name["document_id_from_file_name"].description or "")
 
     with _claims("ro", "workflow"):
         tools = await server.mcp.list_tools()
