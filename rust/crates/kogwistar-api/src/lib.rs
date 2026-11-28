@@ -168,6 +168,7 @@ mod tests {
     }
 
     include!("tests/graph_scope_contracts.rs");
+    include!("tests/store_trait_contracts.rs");
     include!("tests/server_routes.rs");
     include!("tests/conversation_read_authorization.rs");
     include!("tests/postgres_conversation_reads.rs");
