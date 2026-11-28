@@ -521,12 +521,9 @@ pub fn compose_ontology_packages(
         package.validate()?;
         let identity = package.identity();
         let key = identity.qualified_id();
-        if by_identity
-            .insert(key.clone(), package)
-            .is_some_and(|prior| prior != package)
-        {
+        if by_identity.insert(key.clone(), package).is_some() {
             return Err(OntologyContractError::Composition(
-                "duplicate package identity has differing payloads".into(),
+                "duplicate package identities".into(),
             ));
         }
         by_id
@@ -576,12 +573,11 @@ pub fn compose_ontology_packages(
         let candidates = by_id.get(root.as_str()).ok_or_else(|| {
             OntologyContractError::Composition(format!("missing root ontology {root}"))
         })?;
-        if candidates.len() != 1 {
-            return Err(OntologyContractError::Composition(format!(
-                "ambiguous root ontology {root}"
-            )));
+        let mut candidates = candidates.to_vec();
+        candidates.sort_by_key(|package| package.identity().qualified_id());
+        for candidate in candidates {
+            visit(candidate, &by_identity, &mut selected, &mut visiting)?;
         }
-        visit(candidates[0], &by_identity, &mut selected, &mut visiting)?;
     }
 
     let mut descriptor_map = BTreeMap::<String, OntologyDescriptorV1>::new();

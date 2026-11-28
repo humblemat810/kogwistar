@@ -1,6 +1,6 @@
 use kogwistar_contracts::{
-    OntologyEndpointV1, OntologyPackageV1, compose_ontology_packages, validate_ontology_edge_roles,
-    validate_ontology_payload,
+    OntologyDescriptorV1, OntologyEndpointV1, OntologyPackageV1, compose_ontology_packages,
+    validate_ontology_edge_roles, validate_ontology_payload,
 };
 use serde_json::{Value, json};
 
@@ -117,6 +117,41 @@ fn ontology_composition_is_input_order_independent_and_checks_references() {
 
     let broken = OntologyPackageV1::from_json(BROKEN_REFERENCE).unwrap();
     assert!(compose_ontology_packages(&[broken], &["broken"]).is_err());
+}
+
+#[test]
+// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-contracts/src/ontology.rs#compose_ontology_packages; python=kogwistar/ontology/composition.py#compose_ontology_packages; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-contracts/tests/ontology.rs#ontology_composition_includes_all_versions_and_rejects_duplicate_identity; python_test=tests/ontology/test_ontology_contracts.py#test_composition_includes_all_versions_and_rejects_duplicate_identity
+fn ontology_composition_includes_all_versions_and_rejects_duplicate_identity() {
+    let first = OntologyPackageV1::from_json(include_str!(
+        "../../../../contracts/ontology/fixtures/ontology-package-v1.json"
+    ))
+    .unwrap();
+    let mut second = first.clone();
+    second.manifest.version = "2.0.0".to_owned();
+    second.manifest.title = "Interop v2".to_owned();
+    second.descriptors = vec![OntologyDescriptorV1::Class {
+        descriptor_id: "Other".to_owned(),
+        name: "Other".to_owned(),
+        summary: String::new(),
+        aliases: Vec::new(),
+        extensions: Default::default(),
+        property_ids: Vec::new(),
+        allow_additional_properties: false,
+    }];
+    second.manifest.content_sha256 = second.content_digest().unwrap();
+
+    let composed = compose_ontology_packages(&[second, first.clone()], &[]).unwrap();
+    assert_eq!(
+        composed
+            .package_identities
+            .iter()
+            .map(|identity| identity.version.as_str())
+            .collect::<Vec<_>>(),
+        ["1.0.0", "2.0.0"]
+    );
+    assert!(composed.get("interop:Thing").is_some());
+    assert!(composed.get("interop:Other").is_some());
+    assert!(compose_ontology_packages(&[first.clone(), first], &[]).is_err());
 }
 
 #[test]

@@ -174,6 +174,27 @@ def test_composition_is_order_independent_and_validates_payload_and_roles() -> N
     )
 
 
+def test_composition_includes_all_versions_and_rejects_duplicate_identity() -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    first = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    second = OntologyPackage.create(
+        ontology_id=first.identity.ontology_id,
+        version="2.0.0",
+        title="Interop v2",
+        descriptors=[OntologyClassDescriptor(descriptor_id="Other", name="Other")],
+    )
+
+    composed = compose_ontology_packages([second, first])
+
+    assert [item.version for item in composed.package_identities] == ["1.0.0", "2.0.0"]
+    assert composed.get("interop:Thing") is not None
+    assert composed.get("interop:Other") is not None
+    with pytest.raises(OntologyCompositionError, match="duplicate package identities"):
+        compose_ontology_packages([first, first])
+
+
 def test_validation_rejects_missing_required_payload_and_bad_role() -> None:
     view = compose_ontology_packages([_package()])
 
