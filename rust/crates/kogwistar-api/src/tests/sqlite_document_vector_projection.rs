@@ -198,3 +198,83 @@ async fn sqlite_document_vector_worker_retries_after_store_reopen() {
     drop(reopened);
     remove_test_sqlite(&path);
 }
+
+#[tokio::test]
+#[ignore = "requires live Chroma at KOGWISTAR_TEST_CHROMA_URL"]
+async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma() {
+    use kogwistar_store::VectorCollectionStore;
+
+    let endpoint = std::env::var("KOGWISTAR_TEST_CHROMA_URL")
+        .expect("set KOGWISTAR_TEST_CHROMA_URL to a disposable Chroma service");
+    let collection = format!("kogwistar-doc-{}", uuid::Uuid::new_v4().simple());
+    let index = kogwistar_store_chroma::ChromaVectorCollectionStore::connect(
+        kogwistar_store_chroma::ChromaStoreConfig {
+            endpoint,
+            collection: collection.clone(),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("connect disposable live Chroma collection");
+    let path = std::env::temp_dir().join(format!(
+        "kogwistar-document-vector-live-{}.sqlite",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let store = SqliteStore::open(&path).unwrap();
+    queue_document_projection(&store, "live-doc", "workspace-live");
+
+    let summary = SqliteRunApplicationService::run_sqlite_document_vector_projection_jobs_once(
+        &store,
+        &index,
+        &collection,
+        10,
+        30,
+        Some("tenant-a"),
+    )
+    .await
+    .expect("project queued document into live Chroma");
+    assert_eq!(summary.projected, 1);
+    assert_eq!(summary.failed, 0);
+
+    let matches = index
+        .query_vector_collection(
+            "tenant-a",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter {
+                    equals: BTreeMap::from([("workspace_id".to_owned(), json!("workspace-live"))]),
+                },
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("retrieve projected document from live Chroma");
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].record.id, "live-doc");
+    assert_eq!(matches[0].record.document.as_deref(), Some("OCR content for live-doc"));
+    assert_eq!(matches[0].record.metadata["graph_space"], "knowledge");
+
+    let wrong_namespace = index
+        .query_vector_collection(
+            "tenant-b",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter::default(),
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("query live Chroma with a different namespace");
+    assert!(wrong_namespace.is_empty());
+    index
+        .delete_vector_collection_records("tenant-a", &collection, vec!["live-doc".to_owned()])
+        .await
+        .expect("remove live smoke record");
+
+    drop(store);
+    remove_test_sqlite(&path);
+}
