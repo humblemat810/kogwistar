@@ -1,5 +1,7 @@
 use kogwistar_agent::{OntologyCatalogEntryV1, OntologyCatalogProvider, rank_semantic_candidates};
 use kogwistar_contracts::OntologyPackageV1;
+use kogwistar_store::ProjectionReadStore;
+use kogwistar_store_memory::InMemoryStore;
 use std::collections::BTreeMap;
 
 fn provider(package_json: &str) -> OntologyCatalogProvider {
@@ -61,4 +63,91 @@ fn ontology_catalog_acl_filters_candidates_before_semantic_ranking() {
     assert!(!ranked_names.iter().any(|name| name == "Thing"));
     assert!(ranked.iter().all(|result| result.entry.name != "Thing"));
     assert!(ranked.iter().all(|result| result.score == 1.0));
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_persists_and_reloads_shared_fixture
+#[tokio::test]
+async fn ontology_provider_ingest_writes_python_catalog_rows() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let store = InMemoryStore::default();
+    let provider = provider(package_json);
+
+    let entries = provider.ingest(&store).await.unwrap();
+    let rows = store
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
+
+    assert_eq!(entries.len(), 3);
+    assert_eq!(rows.len(), entries.len() * 2);
+    let thing_row = rows
+        .iter()
+        .find(|row| {
+            row.payload["record_kind"] == "catalog_revision"
+                && row.payload["logical_id"] == "interop:Thing"
+        })
+        .unwrap();
+    assert_eq!(thing_row.materialization_status, "ready");
+    assert_eq!(thing_row.last_authoritative_seq, 1);
+    assert_eq!(thing_row.last_materialized_seq, 1);
+    assert_eq!(thing_row.payload["entry"]["logical_id"], "interop:Thing");
+    assert_eq!(thing_row.payload["entry"]["revision"], 1);
+    assert_eq!(
+        thing_row.payload["entry"]["group_ids"],
+        serde_json::json!([])
+    );
+    assert_eq!(thing_row.payload["entry"]["scope"], serde_json::Value::Null);
+    let pointer = rows
+        .iter()
+        .find(|row| {
+            row.payload["record_kind"] == "catalog_current"
+                && row.payload["logical_id"] == "interop:Thing"
+        })
+        .unwrap();
+    assert_eq!(pointer.payload["current_revision"], 1);
+}
+
+// Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_is_idempotent_and_scope_isolated
+#[tokio::test]
+async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
+    let package_json =
+        include_str!("../../../../contracts/ontology/fixtures/ontology-package-v1.json");
+    let store = InMemoryStore::default();
+    let first = provider(package_json);
+
+    first.ingest(&store).await.unwrap();
+    first.ingest(&store).await.unwrap();
+    let first_scope = store
+        .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+        .await
+        .unwrap();
+    assert_eq!(first_scope.len(), 6);
+    assert_eq!(
+        first_scope
+            .iter()
+            .filter(|row| row.payload["record_kind"] == "catalog_current")
+            .count(),
+        3
+    );
+
+    for (tenant_id, project_id) in [("tenant-b", "project-7"), ("tenant-a", "project-8")] {
+        let other_scope = OntologyCatalogProvider::new(
+            OntologyPackageV1::from_json(package_json).unwrap(),
+            Some(tenant_id.to_owned()),
+            Some(project_id.to_owned()),
+        );
+        other_scope.ingest(&store).await.unwrap();
+        let namespace =
+            format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
+        assert_eq!(store.named_projections(&namespace).await.unwrap().len(), 6);
+    }
+    assert_eq!(
+        store
+            .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+            .await
+            .unwrap()
+            .len(),
+        6
+    );
 }

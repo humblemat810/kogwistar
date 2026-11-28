@@ -7,14 +7,14 @@ use kogwistar_store::{
     GraphProjectionRead, GraphProjectionVectorQuery, GraphReadStore, GraphRecord, GraphScope,
     GraphWriteStore, IndexJob, IndexJobReadStore, IndexJobWriteStore, LaneMessageClaimFilter,
     LaneMessageFilter, LaneMessageReadStore, LaneMessageWriteStore, MetadataFilter,
-    NamedProjection, NamedProjectionWrite, NewEntityEvent, NewIndexJob, NewProjectedLaneMessage,
-    NodeIndexStore, ProjectedLaneMessage, ProjectionReadStore, ProjectionWriteStore, ReplayCursor,
-    ServerRun, ServerRunCreate, ServerRunEvent, ServerRunReadStore, ServerRunUpdate,
-    ServerRunWriteStore, StoreError, StoreResult, VectorCollectionStore, VectorMatch, VectorQuery,
-    WorkflowDesignDelta, WorkflowDesignDeltaWrite, WorkflowDesignHistoryReadStore,
-    WorkflowDesignHistoryWriteStore, WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite,
-    integer_timestamp, timestamp_i64, validate_graph_mutation, validate_graph_mutation_batch,
-    validate_graph_mutation_replay,
+    NamedProjection, NamedProjectionCas, NamedProjectionWrite, NewEntityEvent, NewIndexJob,
+    NewProjectedLaneMessage, NodeIndexStore, ProjectedLaneMessage, ProjectionReadStore,
+    ProjectionWriteStore, ReplayCursor, ServerRun, ServerRunCreate, ServerRunEvent,
+    ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore, StoreError, StoreResult,
+    VectorCollectionStore, VectorMatch, VectorQuery, WorkflowDesignDelta, WorkflowDesignDeltaWrite,
+    WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore, WorkflowDesignSnapshot,
+    WorkflowDesignSnapshotWrite, integer_timestamp, timestamp_i64, validate_graph_mutation,
+    validate_graph_mutation_batch, validate_graph_mutation_replay,
 };
 
 pub type GraphNodeEdgeVectorSnapshot = (Vec<GraphRecord>, Vec<GraphRecord>, Vec<Vec<VectorMatch>>);
@@ -29,7 +29,7 @@ pub struct GraphAclSnapshot {
     pub records: Vec<GraphRecord>,
 }
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
 mod documents;
@@ -2542,6 +2542,65 @@ impl ProjectionWriteStore for InMemoryStore {
                 updated_at_ms: now_ms(),
             },
         );
+        Ok(true)
+    }
+
+    async fn compare_and_swap_named_projections(
+        &self,
+        mut updates: Vec<NamedProjectionCas>,
+    ) -> StoreResult<bool> {
+        updates.sort_by(|left, right| {
+            (&left.namespace, &left.key).cmp(&(&right.namespace, &right.key))
+        });
+        let mut seen = BTreeSet::new();
+        for update in &updates {
+            namespace(&update.namespace)?;
+            if !seen.insert((update.namespace.as_str(), update.key.as_str())) {
+                return Err(StoreError::DuplicateRestoredProjection {
+                    namespace: update.namespace.clone(),
+                    key: update.key.clone(),
+                });
+            }
+        }
+
+        let mut state = self.state.write().expect("in-memory store lock poisoned");
+        for update in &updates {
+            let existing = Self::scope(&state, &update.namespace)
+                .and_then(|scope| scope.projections.get(&update.key));
+            let matches = match (
+                update.expected_last_authoritative_seq,
+                update.expected_last_materialized_seq,
+                existing,
+            ) {
+                (None, None, None) => true,
+                (Some(authoritative), Some(materialized), Some(row)) => {
+                    row.last_authoritative_seq == authoritative
+                        && row.last_materialized_seq == materialized
+                }
+                _ => false,
+            };
+            if !matches {
+                return Ok(false);
+            }
+        }
+
+        for update in updates {
+            Self::scope_mut(&mut state, &update.namespace)
+                .projections
+                .insert(
+                    update.key.clone(),
+                    NamedProjection {
+                        namespace: update.namespace,
+                        key: update.key,
+                        payload: update.projection.payload,
+                        last_authoritative_seq: update.projection.last_authoritative_seq,
+                        last_materialized_seq: update.projection.last_materialized_seq,
+                        projection_schema_version: update.projection.projection_schema_version,
+                        materialization_status: update.projection.materialization_status,
+                        updated_at_ms: now_ms(),
+                    },
+                );
+        }
         Ok(true)
     }
 

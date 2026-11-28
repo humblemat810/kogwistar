@@ -3,9 +3,14 @@
 
 use crate::providers::Provider;
 use kogwistar_contracts::{OntologyDescriptorV1, OntologyPackageV1};
+use kogwistar_store::{
+    NamedProjectionCas, NamedProjectionWrite, ProjectionReadStore, ProjectionWriteStore, StoreError,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use thiserror::Error;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct OntologyCatalogEntryV1 {
@@ -18,11 +23,41 @@ pub struct OntologyCatalogEntryV1 {
     pub summary: String,
     pub version: String,
     pub source_fingerprint: String,
+    #[serde(default = "default_revision")]
+    pub revision: i64,
+    #[serde(default)]
+    pub group_ids: Vec<String>,
+    #[serde(default)]
+    pub group_parent_ids: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub aliases: Vec<String>,
+    #[serde(default)]
+    pub required_capabilities: Vec<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
     pub tenant_id: Option<String>,
     pub project_id: Option<String>,
     pub semantic_ready: bool,
     pub metadata: Value,
+}
+
+fn default_revision() -> i64 {
+    1
+}
+
+#[derive(Debug, Error)]
+pub enum OntologyCatalogError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Serialization(#[from] serde_json::Error),
+    #[error("stale ontology catalog revision: {0}")]
+    StaleRevision(String),
+    #[error("ontology catalog revision content collision: {0}")]
+    RevisionCollision(String),
+    #[error("ontology catalog projection changed concurrently: {0}")]
+    ConcurrentUpdate(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,7 +139,13 @@ impl OntologyCatalogProvider {
                     summary: summary.clone(),
                     version: self.package.manifest.version.clone(),
                     source_fingerprint: self.package.manifest.content_sha256.clone(),
+                    revision: 1,
+                    group_ids: Vec::new(),
+                    group_parent_ids: Vec::new(),
+                    tags: Vec::new(),
                     aliases: aliases.clone(),
+                    required_capabilities: Vec::new(),
+                    scope: None,
                     tenant_id: self.tenant_id.clone(),
                     project_id: self.project_id.clone(),
                     semantic_ready: false,
@@ -119,6 +160,198 @@ impl OntologyCatalogProvider {
             })
             .collect()
     }
+
+    /// Materialize entries using the existing backend-neutral projection CAS.
+    /// Python: `OntologyCatalogProvider.ingest` and `DurableCatalogStore`.
+    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#ingest; python=kogwistar/agent/ontology.py#OntologyCatalogProvider.ingest; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_provider_ingest_writes_python_catalog_rows; python_test=tests/ontology/test_ontology_contracts.py#test_ontology_provider_ingest_persists_and_reloads_shared_fixture
+    pub async fn ingest<S>(
+        &self,
+        store: &S,
+    ) -> Result<Vec<OntologyCatalogEntryV1>, OntologyCatalogError>
+    where
+        S: ProjectionReadStore + ProjectionWriteStore,
+    {
+        let namespace =
+            scoped_projection_namespace(self.tenant_id.as_deref(), self.project_id.as_deref());
+        let entries = self.catalog_entries();
+        for entry in &entries {
+            let rows = store.named_projections(&namespace).await?;
+            let (mut history, revision_rows) = stored_catalog_history(&rows, &entry.logical_id)?;
+            history.sort_by_key(|item| item.revision);
+            if let Some(latest) = history.last() {
+                if entry.revision < latest.revision {
+                    return Err(OntologyCatalogError::StaleRevision(
+                        entry.logical_id.clone(),
+                    ));
+                }
+                if entry.revision == latest.revision && entry != latest {
+                    return Err(OntologyCatalogError::RevisionCollision(
+                        entry.logical_id.clone(),
+                    ));
+                }
+            }
+
+            let revision_key = catalog_revision_key(&entry.logical_id, entry.revision);
+            let revision_row = revision_rows.iter().find(|row| row.key == revision_key);
+            if let Some(row) = revision_row {
+                let stored: OntologyCatalogEntryV1 = serde_json::from_value(
+                    row.payload.get("entry").cloned().unwrap_or(Value::Null),
+                )?;
+                if stored != *entry {
+                    return Err(OntologyCatalogError::RevisionCollision(
+                        entry.logical_id.clone(),
+                    ));
+                }
+            }
+
+            let pointer_key = catalog_current_key(&entry.logical_id);
+            let pointer_row = store.named_projection(&namespace, &pointer_key).await?;
+            let already_current = pointer_row.as_ref().is_some_and(|row| {
+                row.materialization_status != "retired"
+                    && row.payload.get("current_revision").and_then(Value::as_i64)
+                        == Some(entry.revision)
+            });
+            if already_current {
+                continue;
+            }
+
+            let revision_payload = json!({
+                "record_kind": "catalog_revision",
+                "logical_id": entry.logical_id,
+                "entry": entry,
+                "entry_fingerprint": catalog_entry_fingerprint(entry),
+            });
+            let pointer_payload = json!({
+                "record_kind": "catalog_current",
+                "logical_id": entry.logical_id,
+                "current_revision": entry.revision,
+                "revision_key": revision_key,
+            });
+            let mut updates = Vec::with_capacity(2);
+            if revision_row.is_none() {
+                updates.push(NamedProjectionCas {
+                    namespace: namespace.clone(),
+                    key: revision_key,
+                    expected_last_authoritative_seq: None,
+                    expected_last_materialized_seq: None,
+                    projection: named_projection_write(revision_payload, entry.revision),
+                });
+            }
+            updates.push(NamedProjectionCas {
+                namespace: namespace.clone(),
+                key: pointer_key,
+                expected_last_authoritative_seq: pointer_row
+                    .as_ref()
+                    .map(|row| row.last_authoritative_seq),
+                expected_last_materialized_seq: pointer_row
+                    .as_ref()
+                    .map(|row| row.last_materialized_seq),
+                projection: named_projection_write(pointer_payload, entry.revision),
+            });
+            if !store.compare_and_swap_named_projections(updates).await? {
+                return Err(OntologyCatalogError::ConcurrentUpdate(
+                    entry.logical_id.clone(),
+                ));
+            }
+        }
+        Ok(entries)
+    }
+}
+
+fn scoped_projection_namespace(tenant_id: Option<&str>, project_id: Option<&str>) -> String {
+    fn component(value: Option<&str>) -> String {
+        let Some(value) = value else {
+            return "global".to_owned();
+        };
+        let mut encoded = String::new();
+        for byte in value.bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'~') {
+                encoded.push(char::from(byte));
+            } else {
+                use std::fmt::Write as _;
+                let _ = write!(encoded, "%{byte:02X}");
+            }
+        }
+        format!("value:{encoded}")
+    }
+
+    format!(
+        "agent_catalog:tenant={}:project={}",
+        component(tenant_id),
+        component(project_id)
+    )
+}
+
+fn catalog_storage_id(logical_id: &str) -> String {
+    format!("{:x}", Sha256::digest(logical_id.as_bytes()))
+}
+
+fn catalog_current_key(logical_id: &str) -> String {
+    format!("catalog-current:{}", catalog_storage_id(logical_id))
+}
+
+fn catalog_revision_key(logical_id: &str, revision: i64) -> String {
+    format!(
+        "catalog-revision:{}:{revision}",
+        catalog_storage_id(logical_id)
+    )
+}
+
+fn catalog_entry_fingerprint(entry: &OntologyCatalogEntryV1) -> String {
+    let value = serde_json::to_value(entry).expect("catalog entry is serializable");
+    format!(
+        "{:x}",
+        Sha256::digest(crate::canonical_json(&value).as_bytes())
+    )
+}
+
+fn named_projection_write(payload: Value, revision: i64) -> NamedProjectionWrite {
+    NamedProjectionWrite {
+        payload: payload.as_object().cloned().unwrap_or_default(),
+        last_authoritative_seq: revision,
+        last_materialized_seq: revision,
+        projection_schema_version: 1,
+        materialization_status: "ready".to_owned(),
+    }
+}
+
+fn stored_catalog_history(
+    rows: &[kogwistar_store::NamedProjection],
+    logical_id: &str,
+) -> Result<
+    (
+        Vec<OntologyCatalogEntryV1>,
+        Vec<kogwistar_store::NamedProjection>,
+    ),
+    serde_json::Error,
+> {
+    let mut history = Vec::new();
+    let mut revisions = Vec::new();
+    for row in rows {
+        let payload = serde_json::Value::Object(row.payload.clone());
+        if payload.get("logical_id").and_then(Value::as_str) != Some(logical_id) {
+            continue;
+        }
+        match payload.get("record_kind").and_then(Value::as_str) {
+            Some("catalog_revision") => {
+                let entry: OntologyCatalogEntryV1 =
+                    serde_json::from_value(payload.get("entry").cloned().unwrap_or(Value::Null))?;
+                history.push(entry);
+                revisions.push(row.clone());
+            }
+            Some("catalog_current") => {}
+            _ => {
+                if let Some(entries) = payload.get("history").and_then(Value::as_array) {
+                    for value in entries {
+                        history.push(serde_json::from_value(value.clone())?);
+                    }
+                } else if let Some(value) = payload.get("entry") {
+                    history.push(serde_json::from_value(value.clone())?);
+                }
+            }
+        }
+    }
+    Ok((history, revisions))
 }
 
 impl Provider for OntologyCatalogProvider {

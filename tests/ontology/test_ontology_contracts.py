@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from kogwistar.agent import CatalogStore, OntologyCatalogProvider
+from kogwistar.agent import CatalogStore, DurableCatalogStore, OntologyCatalogProvider
+from kogwistar.engine_core.in_memory_meta import InMemoryMetaStore
 from kogwistar.cli import main
 from kogwistar.ontology import (
     OntologyClassDescriptor,
@@ -229,6 +230,69 @@ def test_catalog_acl_filters_before_semantic_ranking() -> None:
 
     assert seen
     assert "Thing" not in seen
+
+
+def test_ontology_provider_ingest_persists_and_reloads_shared_fixture() -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    metadata = InMemoryMetaStore()
+    provider = OntologyCatalogProvider(package, tenant_id="tenant-a", project_id="project-7")
+    catalog = DurableCatalogStore(
+        metadata, tenant_id="tenant-a", project_id="project-7", acl_enabled=False
+    )
+
+    ingested = provider.ingest(catalog)
+    restarted = DurableCatalogStore(
+        metadata, tenant_id="tenant-a", project_id="project-7", acl_enabled=False
+    )
+
+    thing = restarted.get(
+        "interop:Thing", tenant_id="tenant-a", project_id="project-7"
+    )
+    assert thing is not None
+    assert thing == next(entry for entry in ingested if entry.logical_id == "interop:Thing")
+    assert [entry.revision for entry in restarted.history(
+        "interop:Thing", tenant_id="tenant-a", project_id="project-7"
+    )] == [1]
+
+
+def test_ontology_provider_ingest_is_idempotent_and_scope_isolated() -> None:
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    metadata = InMemoryMetaStore()
+
+    for tenant_id, project_id in (
+        ("tenant-a", "project-7"),
+        ("tenant-b", "project-7"),
+        ("tenant-a", "project-8"),
+    ):
+        provider = OntologyCatalogProvider(
+            package, tenant_id=tenant_id, project_id=project_id
+        )
+        catalog = DurableCatalogStore(
+            metadata, tenant_id=tenant_id, project_id=project_id, acl_enabled=False
+        )
+        first = provider.ingest(catalog)
+        second = provider.ingest(catalog)
+        assert first == second
+        restarted = DurableCatalogStore(
+            metadata, tenant_id=tenant_id, project_id=project_id, acl_enabled=False
+        )
+        for expected in first:
+            assert restarted.get(
+                expected.logical_id,
+                tenant_id=tenant_id,
+                project_id=project_id,
+            ) == expected
+            assert restarted.history(
+                expected.logical_id,
+                tenant_id=tenant_id,
+                project_id=project_id,
+            ) == (expected,)
 
 
 def test_cli_schema_and_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

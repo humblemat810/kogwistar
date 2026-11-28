@@ -826,6 +826,8 @@ version = "0.2.0"
 dependencies = [
  "kogwistar-contracts",
  "kogwistar-runtime",
+ "kogwistar-store",
+ "kogwistar-store-memory",
  "serde",
  "serde_json",
  "sha2 0.10.9",
