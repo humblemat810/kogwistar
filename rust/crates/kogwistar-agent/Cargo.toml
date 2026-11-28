@@ -17,4 +17,6 @@ thiserror.workspace = true
 [dev-dependencies]
 tokio.workspace = true
 kogwistar-store-memory = { path = "../kogwistar-store-memory" }
+kogwistar-store-postgres = { path = "../kogwistar-store-postgres" }
 kogwistar-store-sqlite = { path = "../kogwistar-store-sqlite" }
+tokio-postgres.workspace = true

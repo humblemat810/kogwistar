@@ -2,6 +2,7 @@ use kogwistar_agent::{OntologyCatalogEntryV1, OntologyCatalogProvider, rank_sema
 use kogwistar_contracts::OntologyPackageV1;
 use kogwistar_store::ProjectionReadStore;
 use kogwistar_store_memory::InMemoryStore;
+use kogwistar_store_postgres::PostgresStore;
 use kogwistar_store_sqlite::SqliteStore;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,6 +13,30 @@ fn fixture_provider(package_json: &str) -> OntologyCatalogProvider {
         Some("tenant-a".to_owned()),
         Some("project-7".to_owned()),
     )
+}
+
+fn disposable_postgres_schema() -> String {
+    format!(
+        "ontology_catalog_{}_{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
+}
+
+async fn drop_postgres_schema(dsn: &str, schema: &str) {
+    let (client, connection) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    client
+        .batch_execute(&format!("DROP SCHEMA IF EXISTS \"{schema}\" CASCADE"))
+        .await
+        .unwrap();
 }
 
 // Python: kogwistar/agent/ontology.py::OntologyCatalogProvider.catalog_entries
@@ -139,6 +164,26 @@ async fn ontology_provider_ingest_writes_python_catalog_rows() {
     );
     drop(reopened);
     std::fs::remove_file(database).unwrap();
+
+    if let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") {
+        let schema = disposable_postgres_schema();
+        let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+        postgres.ensure_schema().await.unwrap();
+        fixture_provider(package_json)
+            .ingest(&postgres)
+            .await
+            .unwrap();
+        assert_eq!(
+            postgres
+                .named_projections("agent_catalog:tenant=value:tenant-a:project=value:project-7")
+                .await
+                .unwrap()
+                .len(),
+            6
+        );
+        drop(postgres);
+        drop_postgres_schema(&dsn, &schema).await;
+    }
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_is_idempotent_and_scope_isolated
@@ -204,5 +249,36 @@ async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
         let namespace =
             format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
         assert_eq!(sqlite.named_projections(&namespace).await.unwrap().len(), 6);
+    }
+
+    if let Ok(dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") {
+        let schema = disposable_postgres_schema();
+        let postgres = PostgresStore::from_dsn(&dsn, &schema).unwrap();
+        postgres.ensure_schema().await.unwrap();
+        let postgres_provider = fixture_provider(package_json);
+        postgres_provider.ingest(&postgres).await.unwrap();
+        postgres_provider.ingest(&postgres).await.unwrap();
+        for (tenant_id, project_id) in [
+            ("tenant-a", "project-7"),
+            ("tenant-b", "project-7"),
+            ("tenant-a", "project-8"),
+        ] {
+            let scoped = OntologyCatalogProvider::new(
+                OntologyPackageV1::from_json(package_json).unwrap(),
+                Some(tenant_id.to_owned()),
+                Some(project_id.to_owned()),
+            );
+            if tenant_id != "tenant-a" || project_id != "project-7" {
+                scoped.ingest(&postgres).await.unwrap();
+            }
+            let namespace =
+                format!("agent_catalog:tenant=value:{tenant_id}:project=value:{project_id}");
+            assert_eq!(
+                postgres.named_projections(&namespace).await.unwrap().len(),
+                6
+            );
+        }
+        drop(postgres);
+        drop_postgres_schema(&dsn, &schema).await;
     }
 }
