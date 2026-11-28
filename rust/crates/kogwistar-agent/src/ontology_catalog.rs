@@ -93,7 +93,7 @@ impl OntologyCatalogProvider {
     }
 
     /// Mirrors Python `OntologyCatalogProvider.catalog_entries` projection.
-    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#catalog_entries; python=kogwistar/agent/ontology.py#OntologyCatalogProvider.catalog_entries; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_provider_projects_python_compatible_catalog_fields; python_test=tests/ontology/test_ontology_contracts.py#test_catalog_acl_filters_before_semantic_ranking
+    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#catalog_entries; python=kogwistar/agent/ontology.py#OntologyCatalogProvider.catalog_entries; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_provider_projects_python_compatible_catalog_fields; python_test=tests/ontology/test_ontology_contracts.py#test_ontology_provider_ingest_persists_and_reloads_shared_fixture
     pub fn catalog_entries(&self) -> Vec<OntologyCatalogEntryV1> {
         self.package
             .descriptors
