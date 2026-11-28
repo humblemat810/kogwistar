@@ -5,6 +5,7 @@ pub mod error;
 pub mod harness;
 pub mod hooks;
 pub mod limits;
+pub mod ontology_catalog;
 pub mod profile;
 pub mod providers;
 pub mod util;
@@ -23,6 +24,10 @@ pub use harness::{
 };
 pub use hooks::{HookEffect, HookFailureMode, HookRegistry, HookResult, HookSpec};
 pub use limits::{AgentBudgetPolicy, budget_hints, refresh_budget_hints};
+pub use ontology_catalog::{
+    OntologyCatalogEntryV1, OntologyCatalogProvider, OntologyCatalogSearchResultV1,
+    rank_semantic_candidates,
+};
 pub use profile::{AgentProfile, AgentWorkflowMode};
 pub use providers::{
     Provider, ProviderIdentity, ProviderInactiveError, ProviderRegistration, ProviderRegistry,

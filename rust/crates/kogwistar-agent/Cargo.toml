@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+kogwistar-contracts = { path = "../kogwistar-contracts" }
 kogwistar-runtime = { path = "../kogwistar-runtime" }
 serde.workspace = true
 serde_json.workspace = true

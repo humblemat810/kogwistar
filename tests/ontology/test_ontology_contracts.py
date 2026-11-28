@@ -204,7 +204,10 @@ def test_exact_imports_are_required_and_shared_dependencies_deduplicate() -> Non
 
 
 def test_catalog_acl_filters_before_semantic_ranking() -> None:
-    package = _package()
+    fixture_path = Path(__file__).parents[2] / "contracts/ontology/fixtures/ontology-package-v1.json"
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
     seen: list[str] = []
 
     def ranker(_query: str, entries) -> dict[str, float]:
@@ -213,13 +216,19 @@ def test_catalog_acl_filters_before_semantic_ranking() -> None:
 
     catalog = CatalogStore(
         acl_enabled=True,
-        acl_checker=lambda entry, _principal: entry.name != "Body",
+        acl_checker=lambda entry, _principal: entry.name != "Thing",
         semantic_ranker=ranker,
     )
-    OntologyCatalogProvider(package).ingest(catalog)
+    provider = OntologyCatalogProvider(package)
+    indexed_entries = tuple(
+        entry.model_copy(update={"semantic_ready": True})
+        for entry in provider.catalog_entries()
+    )
+    catalog.ingest_descriptors(indexed_entries)
     catalog.search("body", principal="user", mode="semantic")
 
-    assert "Body" not in seen
+    assert seen
+    assert "Thing" not in seen
 
 
 def test_cli_schema_and_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

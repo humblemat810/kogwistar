@@ -824,6 +824,7 @@ dependencies = [
 name = "kogwistar-agent"
 version = "0.2.0"
 dependencies = [
+ "kogwistar-contracts",
  "kogwistar-runtime",
  "serde",
  "serde_json",
