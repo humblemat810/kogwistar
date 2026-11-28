@@ -811,12 +811,60 @@
         .is_err(), "denied in-memory document write must not publish a change event");
         assert!(DocumentStore::document_projection_ids(
             &service.store,
-            scope,
+            scope.clone(),
             vec!["memory-denied-doc".to_owned()],
         )
         .await
         .unwrap()
         .is_empty());
+
+        let deleted = service
+            .execute(ApiEffectRequest {
+                contract_version: 1,
+                method: "DELETE".to_owned(),
+                path_and_query: "/admin/doc/memory-ocr-doc".to_owned(),
+                body: Vec::new(),
+                principal: json!({
+                    "sub": "alice",
+                    "role": "rw",
+                    "ns": ["docs"],
+                    "storage_ns": "docs",
+                    "workspace": "workspace-a",
+                    "graph_space": "knowledge"
+                }),
+            })
+            .await;
+        assert_eq!(deleted.status, StatusCode::OK.as_u16());
+        assert!(DocumentStore::document_projection_ids(
+            &service.store,
+            scope.clone(),
+            vec!["memory-ocr-doc".to_owned()],
+        )
+        .await
+        .unwrap()
+        .is_empty());
+        let after_delete = GraphMutationStore::graph_projection_vector_query(
+            &service.store,
+            GraphProjectionVectorQuery {
+                scope,
+                table: "gke_documents".to_owned(),
+                query: VectorQuery {
+                    embedding: retrieved[0].record.embedding.clone().unwrap(),
+                    limit: 1,
+                    metadata: MetadataFilter {
+                        equals: std::collections::BTreeMap::from([(
+                            "doc_type".to_owned(),
+                            json!("ocr_document"),
+                        )]),
+                    },
+                    metric: DistanceMetric::Cosine,
+                },
+                embedding_dim: 2,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(after_delete.is_empty(), "deleted OCR must leave vector retrieval");
     }
 
     #[tokio::test]
