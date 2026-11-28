@@ -1034,6 +1034,14 @@ impl ApplicationService for SqliteRunApplicationService {
             if request.method == "DELETE"
                 && let Some(document_id) = admin_document_delete_id(&request.path_and_query)
             {
+                if self.chroma_document_index.is_some() {
+                    return sqlite_document_delete_with_vector_job(
+                        &request,
+                        &self.store,
+                        document_id,
+                    )
+                    .await;
+                }
                 return admin_document_delete_effect(
                     &request,
                     &self.store,

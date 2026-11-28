@@ -301,10 +301,28 @@ pub trait LaneMessageWriteStore: LaneMessageReadStore {
 
 impl NewIndexJob {
     pub fn coalesce_key(&self) -> String {
-        format!(
+        let base = format!(
             "{}:{}:{}",
             self.entity_kind, self.entity_id, self.index_kind
-        )
+        );
+        // Document vector jobs can share a canonical ID across workspaces in
+        // one namespace; coalescing must retain their independent scope.
+        if self.entity_kind == "document"
+            && self.index_kind == "document_embedding"
+            && let Some(payload) = self.payload_json.as_deref()
+            && let Ok(Value::Object(scope)) = serde_json::from_str::<Value>(payload)
+            && scope.len() == 2
+            && scope.contains_key("workspace_id")
+            && scope.contains_key("graph_space")
+        {
+            let scoped_key = serde_json::to_string(&[
+                &scope["workspace_id"],
+                &scope["graph_space"],
+            ])
+            .expect("JSON values serialize");
+            return format!("{base}:{scoped_key}");
+        }
+        base
     }
 }
 

@@ -118,8 +118,9 @@ async fn sqlite_document_vector_worker_projects_scoped_records_to_named_collecti
     }));
     let visible = records
         .iter()
-        .find(|(_, _, record)| record.id == "doc-visible")
+        .find(|(_, _, record)| record.metadata["source_document_id"] == "doc-visible")
         .unwrap();
+    assert!(visible.2.id.starts_with("document-vector-v1:"));
     assert_eq!(visible.2.document.as_deref(), Some("OCR content for doc-visible"));
     assert_eq!(visible.2.embedding.as_deref(), Some(&[0.6, 0.8, 0.0][..]));
     assert_eq!(visible.2.metadata["workspace_id"], "workspace-a");
@@ -202,7 +203,32 @@ async fn sqlite_document_vector_worker_retries_after_store_reopen() {
 #[tokio::test]
 #[ignore = "requires live Chroma at KOGWISTAR_TEST_CHROMA_URL"]
 async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma() {
+    use axum::{body::Body, http::Request};
     use kogwistar_store::VectorCollectionStore;
+    use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+    use tower::ServiceExt;
+
+    async fn send_authenticated(
+        app: Router,
+        method: &str,
+        path: &str,
+        token: &str,
+        body: Value,
+    ) -> u16 {
+        app.oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+    }
 
     struct FixedEmbeddingProvider;
     impl kogwistar_engine::embedding::EmbeddingProvider for FixedEmbeddingProvider {
@@ -262,32 +288,89 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         .with_chroma_graph(graph)
         .with_chroma_document_index(index.clone(), collection.clone())
         .with_embedding_provider(Arc::new(FixedEmbeddingProvider));
-    let upsert = service
-        .execute(ApiEffectRequest {
-            contract_version: 1,
-            method: "POST".to_owned(),
-            path_and_query: "/api/document".to_owned(),
-            body: serde_json::to_vec(&json!({
+    let secret = "live-document-vector-smoke-secret";
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let make_token = |subject: &str, workspace: &str| {
+        let mut claims = json!({
+            "sub": subject,
+            "user_id": subject,
+            "role": "rw",
+            "ns": ["tenant-a"],
+            "storage_ns": "tenant-a",
+            "workspace": workspace,
+            "graph_space": "knowledge",
+            "capabilities": ["write_graph"]
+        });
+        claims["iss"] = json!("local");
+        claims["exp"] = json!(now + 300);
+        encode(
+            &Header::new(Algorithm::HS256),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        )
+        .unwrap()
+    };
+    let token_a = make_token("live-owner", "workspace-live");
+    let token_b = make_token("live-owner-b", "workspace-b");
+    let app = router_with_application(
+        ApiState {
+            health: snapshot(),
+            required_roles: Vec::new(),
+            implementation: ImplementationSnapshot::default(),
+            auth: AuthConfig {
+                mode: "jwt".to_owned(),
+                algorithm: Some("HS256".to_owned()),
+                key: Some(secret.to_owned()),
+                ..AuthConfig::default()
+            },
+        },
+        Arc::new(service.clone()),
+    );
+    assert_eq!(
+        send_authenticated(
+            app.clone(),
+            "POST",
+            "/api/document",
+            &token_a,
+            json!({
                 "contract_version": 1,
                 "doc_id": "live-doc",
-                "doc_type": "text",
-                "content": "OCR content for live-doc",
+                "doc_type": "ocr",
+                "content": json!({"scan-a.pdf": [{
+                    "pdf_page_num": 1,
+                    "OCR_text_clusters": [{"text": "OCR content for live-doc"}],
+                    "non_text_objects": []
+                }]}).to_string(),
                 "metadata": {"origin": "live-smoke"}
-            }))
-            .unwrap(),
-            principal: json!({
-                "sub": "live-owner",
-                "user_id": "live-owner",
-                "role": "rw",
-                "ns": ["tenant-a"],
-                "storage_ns": "tenant-a",
-                "workspace": "workspace-live",
-                "graph_space": "knowledge",
-                "capabilities": ["write_graph"]
             }),
-        })
-        .await;
-    assert_eq!(upsert.status, StatusCode::OK.as_u16());
+        )
+        .await,
+        StatusCode::OK.as_u16()
+    );
+    assert_eq!(
+        send_authenticated(
+            app.clone(),
+            "POST",
+            "/api/document",
+            &token_b,
+            json!({
+                "contract_version": 1,
+                "doc_id": "live-doc",
+                "doc_type": "ocr",
+                "content": json!({"scan-b.pdf": [{
+                    "pdf_page_num": 1,
+                    "OCR_text_clusters": [{"text": "Workspace B source for same document ID"}],
+                    "non_text_objects": []
+                }]}).to_string(),
+                "metadata": {"origin": "live-smoke-b"}
+            }),
+        )
+        .await,
+        StatusCode::OK.as_u16()
+    );
     let store = &service.store;
     let queued = store
         .list_index_jobs(
@@ -299,13 +382,13 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
             10,
         )
         .unwrap();
-    assert_eq!(queued.len(), 1, "API write must durably enqueue projection");
+    assert_eq!(queued.len(), 2, "different scopes must retain separate jobs");
 
     let summary = service
         .run_document_embedding_projection_jobs_once(10, 30, Some("tenant-a"))
         .await
         .expect("project queued document into live Chroma");
-    assert_eq!(summary.projected, 1);
+    assert_eq!(summary.projected, 2);
     assert_eq!(summary.failed, 0);
 
     let matches = index
@@ -324,9 +407,106 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         .await
         .expect("retrieve projected document from live Chroma");
     assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].record.id, "live-doc");
-    assert_eq!(matches[0].record.document.as_deref(), Some("OCR content for live-doc"));
+    assert_eq!(matches[0].record.metadata["source_document_id"], "live-doc");
+    assert!(matches[0].record.id.starts_with("document-vector-v1:"));
+    assert!(matches[0]
+        .record
+        .document
+        .as_deref()
+        .unwrap()
+        .contains("OCR content for live-doc"));
     assert_eq!(matches[0].record.metadata["graph_space"], "knowledge");
+    let workspace_b_matches = index
+        .query_vector_collection(
+            "tenant-a",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter {
+                    equals: BTreeMap::from([("workspace_id".to_owned(), json!("workspace-b"))]),
+                },
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("retrieve same document ID in second workspace");
+    assert_eq!(workspace_b_matches.len(), 1);
+    assert_ne!(matches[0].record.id, workspace_b_matches[0].record.id);
+    assert_eq!(workspace_b_matches[0].record.metadata["source_document_id"], "live-doc");
+    assert!(workspace_b_matches[0]
+        .record
+        .document
+        .as_deref()
+        .unwrap()
+        .contains("Workspace B source for same document ID"));
+
+    assert_eq!(
+        send_authenticated(
+            app,
+            "DELETE",
+            "/admin/doc/live-doc",
+            &token_a,
+            json!({}),
+        )
+        .await,
+        StatusCode::OK.as_u16()
+    );
+    let delete_jobs = store
+        .list_index_jobs(
+            Some("tenant-a"),
+            Some("PENDING"),
+            Some("document"),
+            Some("live-doc"),
+            Some("document_embedding"),
+            10,
+        )
+        .unwrap();
+    assert_eq!(delete_jobs.len(), 1, "rollback must queue vector deletion");
+    assert_eq!(delete_jobs[0].op, "DELETE");
+    let delete_summary = service
+        .run_document_embedding_projection_jobs_once(10, 30, Some("tenant-a"))
+        .await
+        .expect("project rollback deletion into live Chroma");
+    assert_eq!(delete_summary.projected, 1);
+    let after_delete = index
+        .query_vector_collection(
+            "tenant-a",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter {
+                    equals: BTreeMap::from([("workspace_id".to_owned(), json!("workspace-live"))]),
+                },
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("query live Chroma after rollback projection");
+    assert!(after_delete.is_empty(), "rolled-back document vector must be deleted");
+    let workspace_b_after_delete = index
+        .query_vector_collection(
+            "tenant-a",
+            &collection,
+            &VectorQuery {
+                embedding: vec![0.6, 0.8, 0.0],
+                limit: 5,
+                metadata: MetadataFilter {
+                    equals: BTreeMap::from([("workspace_id".to_owned(), json!("workspace-b"))]),
+                },
+                metric: DistanceMetric::Cosine,
+            },
+        )
+        .await
+        .expect("query sibling workspace after scoped rollback");
+    assert_eq!(workspace_b_after_delete.len(), 1);
+    assert!(workspace_b_after_delete[0]
+        .record
+        .document
+        .as_deref()
+        .unwrap()
+        .contains("Workspace B source for same document ID"));
 
     let wrong_namespace = index
         .query_vector_collection(
@@ -342,8 +522,24 @@ async fn sqlite_document_vector_worker_projects_and_retrieves_from_live_chroma()
         .await
         .expect("query live Chroma with a different namespace");
     assert!(wrong_namespace.is_empty());
+    let scope_a = GraphScope {
+        namespace: "tenant-a".to_owned(),
+        workspace_id: Some("workspace-live".to_owned()),
+        graph_space: Some("knowledge".to_owned()),
+    };
+    let scope_b = GraphScope {
+        workspace_id: Some("workspace-b".to_owned()),
+        ..scope_a.clone()
+    };
     index
-        .delete_vector_collection_records("tenant-a", &collection, vec!["live-doc".to_owned()])
+        .delete_vector_collection_records(
+            "tenant-a",
+            &collection,
+            vec![
+                scoped_document_vector_id(&scope_a, "live-doc"),
+                scoped_document_vector_id(&scope_b, "live-doc"),
+            ],
+        )
         .await
         .expect("remove live smoke record");
 

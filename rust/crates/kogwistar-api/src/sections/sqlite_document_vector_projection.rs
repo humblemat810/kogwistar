@@ -3,6 +3,106 @@
 
 use kogwistar_store::IndexJob;
 
+fn scoped_document_vector_id(scope: &GraphScope, document_id: &str) -> String {
+    let identity = json!([
+        scope.namespace,
+        scope.workspace_id,
+        scope.graph_space,
+        document_id
+    ])
+    .to_string();
+    let digest = Sha256::digest(identity.as_bytes());
+    format!(
+        "document-vector-v1:{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+    )
+}
+
+async fn sqlite_document_delete_with_vector_job(
+    request: &ApiEffectRequest,
+    store: &SqliteStore,
+    document_id: &str,
+) -> ApiEffectResponse {
+    if principal_role(&request.principal) != "rw" {
+        return effect_error(
+            StatusCode::FORBIDDEN,
+            "KOGWISTAR_ROLE_FORBIDDEN",
+            "Document deletion requires rw role",
+        );
+    }
+    if document_id.trim().is_empty() {
+        return effect_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "KOGWISTAR_INVALID_REQUEST",
+            "doc_id must be a non-empty string",
+        );
+    }
+    let security_scope = security_scope_value(&request.principal);
+    let namespace = security_scope["storage_namespace"]
+        .as_str()
+        .unwrap_or("default")
+        .to_owned();
+    if !principal_strings(&request.principal, "ns")
+        .iter()
+        .any(|allowed| allowed == "*" || allowed == &namespace)
+    {
+        return effect_error(
+            StatusCode::FORBIDDEN,
+            "KOGWISTAR_NAMESPACE_FORBIDDEN",
+            "Document deletion is outside the principal namespace",
+        );
+    }
+    let scope = GraphScope {
+        namespace,
+        workspace_id: request
+            .principal
+            .get("workspace_id")
+            .or_else(|| request.principal.get("workspace"))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        graph_space: request
+            .principal
+            .get("graph_space")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+    };
+    let deleted_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .to_string();
+    let operation_id = format!("admin-document-delete:{}", uuid::Uuid::new_v4());
+    let rollback = match store.rollback_document_with_vector_delete_job(
+        scope,
+        document_id.to_owned(),
+        operation_id,
+        deleted_at,
+        500,
+    ) {
+        Ok(rollback) => rollback,
+        Err(error) => {
+            return effect_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "KOGWISTAR_DOCUMENT_ROLLBACK_FAILED",
+                error.to_string(),
+            );
+        }
+    };
+    json_effect(
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "doc_id": document_id,
+            "deleted": {
+                "nodes": rollback.removed_node_ids.len(),
+                "edges": rollback.removed_edge_ids.len(),
+            }
+        }),
+    )
+}
+
 fn document_vector_job_scope(job: &IndexJob) -> Result<GraphScope, String> {
     let raw = job
         .payload_json
@@ -106,9 +206,10 @@ impl SqliteRunApplicationService {
             ..Default::default()
         };
         for job in jobs {
+            let operation = job.op.to_ascii_uppercase();
             if job.entity_kind != "document"
                 || job.index_kind != "document_embedding"
-                || !matches!(job.op.to_ascii_uppercase().as_str(), "UPSERT" | "ADD" | "REPLACE")
+                || !matches!(operation.as_str(), "UPSERT" | "ADD" | "REPLACE" | "DELETE")
             {
                 if retry_document_vector_job(store, &job, "unsupported document-vector job contract")
                     .await?
@@ -130,6 +231,39 @@ impl SqliteRunApplicationService {
                     continue;
                 }
             };
+            if operation == "DELETE" {
+                match vectors
+                    .delete_vector_collection_records(
+                        &job.namespace,
+                        collection,
+                        vec![scoped_document_vector_id(&scope, &job.entity_id)],
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        if IndexJobWriteStore::mark_index_job_done(
+                            store,
+                            &job.job_id,
+                            job.claim_token.as_deref(),
+                        )
+                        .await
+                        .map_err(|error| error.to_string())?
+                        {
+                            summary.projected += 1;
+                        } else {
+                            summary.claim_lost += 1;
+                        }
+                    }
+                    Err(error) => {
+                        if retry_document_vector_job(store, &job, &error.to_string()).await? {
+                            summary.failed += 1;
+                        } else {
+                            summary.retried += 1;
+                        }
+                    }
+                }
+                continue;
+            }
             let record = match store.source_document_projection(&scope, &job.entity_id) {
                 Ok(Some(record)) if record.embedding.is_some() => record,
                 Ok(_) => {
@@ -156,6 +290,11 @@ impl SqliteRunApplicationService {
                 }
             };
             let mut record = record;
+            record.metadata.insert(
+                "source_document_id".to_owned(),
+                Value::String(job.entity_id.clone()),
+            );
+            record.id = scoped_document_vector_id(&scope, &job.entity_id);
             if let Some(workspace) = &scope.workspace_id {
                 record.metadata.insert(
                     "workspace_id".to_owned(),
