@@ -54,6 +54,28 @@ impl ProjectionWriteStore for PostgresStore {
         .map_err(trait_error)
     }
 
+    async fn compare_and_swap_named_projections(
+        &self,
+        updates: Vec<kogwistar_store::NamedProjectionCas>,
+    ) -> StoreResult<bool> {
+        for update in &updates {
+            require_trait_namespace(&update.namespace)?;
+        }
+        let updates = updates
+            .into_iter()
+            .map(|update| crate::NamedProjectionCas {
+                namespace: update.namespace,
+                key: update.key,
+                expected_last_authoritative_seq: update.expected_last_authoritative_seq,
+                expected_last_materialized_seq: update.expected_last_materialized_seq,
+                projection: update.projection,
+            })
+            .collect();
+        PostgresStore::compare_and_swap_named_projections(self, updates)
+            .await
+            .map_err(trait_error)
+    }
+
     async fn clear_named_projection(&self, namespace: &str, key: &str) -> StoreResult<()> {
         require_trait_namespace(namespace)?;
         PostgresStore::clear_named_projection(self, namespace, key)

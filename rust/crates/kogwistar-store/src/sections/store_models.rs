@@ -322,6 +322,16 @@ pub struct NamedProjectionWrite {
     pub materialization_status: String,
 }
 
+/// One mutation in an atomic compare-and-swap batch for named projections.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NamedProjectionCas {
+    pub namespace: String,
+    pub key: String,
+    pub expected_last_authoritative_seq: Option<i64>,
+    pub expected_last_materialized_seq: Option<i64>,
+    pub projection: NamedProjectionWrite,
+}
+
 /// Raw workflow-design checkpoint.  JSON text is opaque: callers that need
 /// byte-for-byte Python compatibility must not parse or canonicalize it.
 #[derive(Clone, Debug, PartialEq, Eq)]

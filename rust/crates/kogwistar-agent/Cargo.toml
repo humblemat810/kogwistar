@@ -6,7 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+kogwistar-contracts = { path = "../kogwistar-contracts" }
 kogwistar-runtime = { path = "../kogwistar-runtime" }
+kogwistar-store = { path = "../kogwistar-store" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -14,3 +16,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
+kogwistar-store-memory = { path = "../kogwistar-store-memory" }
+kogwistar-store-postgres = { path = "../kogwistar-store-postgres" }
+kogwistar-store-sqlite = { path = "../kogwistar-store-sqlite" }
+tokio-postgres.workspace = true

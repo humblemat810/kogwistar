@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +14,7 @@ from kogwistar.agent import (
     DurableCatalogStore,
     DurableSkillCatalogMaterializer,
     DurableSkillProjectionStore,
+    OntologyCatalogProvider,
 )
 from kogwistar.agent.catalog import scoped_projection_namespace
 from kogwistar.agent.skills import parse_skill_text
@@ -20,9 +23,52 @@ from kogwistar.engine_core.async_named_projection import (
 )
 from kogwistar.engine_core.engine_postgres_meta import EnginePostgresMetaStore
 from kogwistar.engine_core.rust_postgres_session import RustEnginePostgresMetaStore
+from kogwistar.ontology import OntologyPackage
 from tests.conftest import _run_async_windows_safe
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.requires_pgvector]
+
+
+def test_ontology_catalog_search_uses_postgres_projection_store(sa_engine, pg_schema) -> None:
+    if sa_engine is None or pg_schema is None:
+        pytest.skip("PostgreSQL fixture unavailable")
+    fixture_path = (
+        Path(__file__).parents[2]
+        / "contracts/ontology/fixtures/ontology-package-v1.json"
+    )
+    package = OntologyPackage.model_validate(
+        json.loads(fixture_path.read_text(encoding="utf-8"))
+    )
+    metadata = EnginePostgresMetaStore(engine=sa_engine, schema=pg_schema)
+    metadata.ensure_initialized()
+    provider = OntologyCatalogProvider(
+        package, tenant_id="tenant-pg", project_id="project-pg"
+    )
+    provider.ingest(
+        DurableCatalogStore(
+            metadata,
+            tenant_id="tenant-pg",
+            project_id="project-pg",
+            acl_enabled=False,
+        )
+    )
+    catalog = DurableCatalogStore(
+        metadata,
+        tenant_id="tenant-pg",
+        project_id="project-pg",
+        acl_enabled=False,
+    )
+
+    results = catalog.search(
+        "Thing",
+        tenant_id="tenant-pg",
+        project_id="project-pg",
+    )
+
+    assert [item.entry.logical_id for item in results] == ["interop:Thing"]
+    assert catalog.search(
+        "Thing", tenant_id="tenant-other", project_id="project-pg"
+    ) == ()
 
 
 def test_agent_projection_pg_restart_reconcile_and_uninstall(sa_engine, pg_schema) -> None:

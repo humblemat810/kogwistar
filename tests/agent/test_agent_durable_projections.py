@@ -1,6 +1,8 @@
 """Deterministic durable skill/catalog projection acceptance tests."""
 
 import asyncio
+import json
+from pathlib import Path
 from threading import Event, Thread
 
 import pytest
@@ -1002,6 +1004,90 @@ def test_durable_catalog_group_tree_is_scope_and_acl_filtered() -> None:
     assert catalog.group_tree(principal="bob", tenant_id="tenant-1", project_id="project-1") == ()
     assert catalog.group_tree(principal="alice", tenant_id="tenant-2", project_id="project-1") == ()
     assert catalog.group_tree(principal="alice", tenant_id="tenant-1", project_id="project-1")[0].group_id == "group:ops"
+
+
+def test_durable_catalog_browse_matches_shared_v1_fixture() -> None:
+    fixture = json.loads(
+        (Path(__file__).parents[2] / "contracts/golden/catalog-read-surface-v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    metadata = InMemoryMetaStore()
+    catalog = DurableCatalogStore(
+        metadata,
+        tenant_id="tenant-a",
+        project_id="project-7",
+        acl_checker=lambda entry, principal: principal == "alice"
+        and entry.logical_id != "catalog:private",
+    )
+    for payload in fixture["entries"]:
+        catalog.upsert(CatalogEntry.model_validate(payload))
+
+    visible = catalog.browse(
+        "group:ops",
+        principal="alice",
+        scope="team",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    )
+
+    assert [entry.logical_id for entry in visible] == ["catalog:alpha", "catalog:beta"]
+    assert catalog.browse(
+        "group:ops",
+        principal="bob",
+        scope="team",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    ) == ()
+    assert catalog.browse(
+        "group:ops",
+        principal="alice",
+        scope="other",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    ) == ()
+
+
+def test_durable_catalog_group_tree_matches_shared_v1_fixture() -> None:
+    fixture = json.loads(
+        (Path(__file__).parents[2] / "contracts/golden/catalog-read-surface-v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    metadata = InMemoryMetaStore()
+    catalog = DurableCatalogStore(
+        metadata,
+        tenant_id="tenant-a",
+        project_id="project-7",
+        group_acl_checker=lambda group, principal: principal == "alice"
+        and group.group_id != "group:private",
+    )
+    for payload in fixture["groups"]:
+        catalog.upsert_group(CatalogGroup.model_validate(payload))
+
+    visible = catalog.group_tree(
+        root_id="group:root",
+        principal="alice",
+        scope="team",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    )
+
+    assert [group.group_id for group in visible] == ["group:child", "group:root"]
+    assert catalog.group_tree(
+        root_id="group:root",
+        principal="bob",
+        scope="team",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    ) == ()
+    assert catalog.group_tree(
+        root_id="group:root",
+        principal="alice",
+        scope="other",
+        tenant_id="tenant-a",
+        project_id="project-7",
+    ) == ()
 
 
 def test_sqlite_named_projection_survives_store_recreation(tmp_path) -> None:

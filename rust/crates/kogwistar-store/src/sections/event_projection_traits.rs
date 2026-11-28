@@ -75,6 +75,14 @@ pub trait ProjectionWriteStore: ProjectionReadStore {
         projection: NamedProjectionWrite,
     ) -> impl Future<Output = StoreResult<bool>> + Send;
 
+    /// Atomically validate and apply all projection mutations, matching the
+    /// Python metadata-store batch CAS used by durable catalog upserts.
+    // PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store/src/sections/event_projection_traits.rs#compare_and_swap_named_projections; python=kogwistar/engine_core/in_memory_meta.py#InMemoryMetaStore.compare_and_swap_named_projections; fixture=contracts/ontology/fixtures/ontology-package-v1.json; rust_test=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_provider_ingest_writes_python_catalog_rows; python_test=tests/ontology/test_ontology_contracts.py#test_ontology_provider_ingest_persists_and_reloads_shared_fixture
+    fn compare_and_swap_named_projections(
+        &self,
+        updates: Vec<NamedProjectionCas>,
+    ) -> impl Future<Output = StoreResult<bool>> + Send;
+
     fn clear_named_projection(
         &self,
         namespace: &str,

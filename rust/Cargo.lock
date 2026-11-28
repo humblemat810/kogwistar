@@ -824,12 +824,18 @@ dependencies = [
 name = "kogwistar-agent"
 version = "0.2.0"
 dependencies = [
+ "kogwistar-contracts",
  "kogwistar-runtime",
+ "kogwistar-store",
+ "kogwistar-store-memory",
+ "kogwistar-store-postgres",
+ "kogwistar-store-sqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror",
  "tokio",
+ "tokio-postgres",
 ]
 
 [[package]]
@@ -938,6 +944,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "time",
 ]
 
 [[package]]
@@ -972,8 +979,10 @@ dependencies = [
  "kogwistar-engine",
  "kogwistar-runtime",
  "kogwistar-store",
+ "libc",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror",
  "tokio",
  "tokio-postgres",

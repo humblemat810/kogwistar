@@ -37,15 +37,15 @@ use kogwistar_store::{
     EntityEvent, GraphAclIndex, GraphAclPrincipal, GraphAclProjection, GraphAuthorityCapability,
     GraphEntityKind, GraphFindEdgesQuery, GraphKHopQuery, GraphMutation, GraphMutationBatch,
     GraphMutationStore, GraphProjectionRead, GraphProjectionVectorQuery, GraphReadStore,
-    GraphRecord, GraphScope, GraphShortestPathQuery, IndexJobClaimFilter, LaneMessageClaimFilter,
-    LaneMessageFilter, MetadataFilter, NamedProjection, NamedProjectionWrite, NewIndexJob,
-    NewProjectedLaneMessage, ProjectedLaneMessage, ResolveExternalIdentity, ServerRun,
-    ServerRunCreate, ServerRunEvent, ServerRunReadStore, StoreError, VectorQuery,
-    WorkflowDesignDeltaWrite, WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite,
-    compact_conversation_list_candidates, conversation_summary_from_visible_records,
-    conversation_transcript_from_visible_records, for_each_graph_projection_page,
-    graph_find_edges_from_records, graph_k_hop_from_records, graph_neighbors_from_records,
-    graph_projection_records_all, graph_records_visible_by_acl,
+    GraphRecord, GraphScope, GraphShortestPathQuery, IndexJobClaimFilter, IndexJobWriteStore,
+    LaneMessageClaimFilter, LaneMessageFilter, MetadataFilter, NamedProjection,
+    NamedProjectionWrite, NewIndexJob, NewProjectedLaneMessage, ProjectedLaneMessage,
+    ResolveExternalIdentity, ServerRun, ServerRunCreate, ServerRunEvent, ServerRunReadStore,
+    StoreError, VectorCollectionStore, VectorQuery, WorkflowDesignDeltaWrite,
+    WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite, compact_conversation_list_candidates,
+    conversation_summary_from_visible_records, conversation_transcript_from_visible_records,
+    for_each_graph_projection_page, graph_find_edges_from_records, graph_k_hop_from_records,
+    graph_neighbors_from_records, graph_projection_records_all, graph_records_visible_by_acl,
     graph_records_visible_by_acl_with_index, graph_shortest_path_from_records,
     graph_viz_cytoscape_from_records, graph_viz_d3_from_records, resolve_graph_edge_redirect_id,
     resolve_graph_node_redirect_id, tool_audit_items_from_visible_records,
@@ -60,6 +60,7 @@ use kogwistar_store_sqlite::{
     SqliteAuthStore, SqliteStore, SqliteStoreError, SqliteUnitOfWork,
 };
 
+mod change_events;
 mod cutover;
 mod native_answer_generation;
 mod native_answer_lifecycle;
@@ -102,6 +103,7 @@ include!("sections/wisdom_graph.rs");
 include!("sections/wisdom_retrieval.rs");
 include!("sections/workflow_design.rs");
 include!("sections/sqlite_service.rs");
+include!("sections/sqlite_document_vector_projection.rs");
 include!("sections/sqlite_native_answer_context.rs");
 include!("sections/sqlite_revision_fenced_projection.rs");
 include!("sections/sqlite_chroma_write_effects.rs");
@@ -121,7 +123,10 @@ include!("sections/provider_event_publication.rs");
 include!("sections/application_services.rs");
 include!("sections/sqlite_application_service.rs");
 include!("sections/sqlite_automation_services.rs");
-include!("sections/in_memory_service.rs");
+#[path = "sections/in_memory_service.rs"]
+mod in_memory_service;
+use in_memory_service::InMemoryGraphApplicationService;
+use in_memory_service::graph_operations::{graph_vector_proposal_pairs, invalid_graph_request};
 include!("sections/auth_state.rs");
 include!("sections/auth_handlers.rs");
 include!("sections/http_transport.rs");
@@ -163,6 +168,7 @@ mod tests {
     }
 
     include!("tests/graph_scope_contracts.rs");
+    include!("tests/store_trait_contracts.rs");
     include!("tests/server_routes.rs");
     include!("tests/conversation_read_authorization.rs");
     include!("tests/postgres_conversation_reads.rs");
@@ -188,6 +194,7 @@ mod tests {
     include!("tests/postgres_configuration.rs");
     include!("tests/sqlite_service_events.rs");
     include!("tests/document_validation.rs");
+    include!("tests/document_change_events.rs");
     include!("tests/graph_mutation_contracts.rs");
     include!("tests/visualization_routes.rs");
     include!("tests/runtime_wire_contracts.rs");
@@ -253,6 +260,7 @@ mod tests {
     include!("tests/wisdom_graph_authority.rs");
     include!("tests/provider_event_contracts.rs");
     include!("tests/sqlite_graph_writes.rs");
+    include!("tests/sqlite_document_vector_projection.rs");
     include!("tests/sqlite_conversation_admission.rs");
     include!("tests/sqlite_runtime_effects.rs");
     include!("tests/sqlite_provider_events.rs");
@@ -264,6 +272,7 @@ mod tests {
     include!("tests/in_memory_semantic_retrieval.rs");
     include!("tests/inline_owner_authority.rs");
     include!("tests/in_memory_graph_routes.rs");
+    include!("tests/visualization_hyperedge_routes.rs");
     include!("tests/postgres_visualization.rs");
     include!("tests/vector_query_acl.rs");
     include!("tests/postgres_graph_types.rs");

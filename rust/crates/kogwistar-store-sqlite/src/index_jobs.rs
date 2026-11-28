@@ -8,7 +8,15 @@ pub(super) fn enqueue_index_job(conn: &Connection, job: NewIndexJob) -> SqliteSt
         "SELECT job_id, op FROM index_jobs WHERE namespace=?1 AND coalesce_key=?2 AND status='PENDING' ORDER BY created_at ASC LIMIT 1",
         params![job.namespace, key], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
     ).optional()? {
-        let op = if job.op == "DELETE" || existing_op == "DELETE" { "DELETE" } else { &job.op };
+        // Document vectors mirror the latest canonical source row, so a later
+        // upsert must supersede an older pending delete for the same scope.
+        let op = if job.entity_kind == "document" && job.index_kind == "document_embedding" {
+            job.op.as_str()
+        } else if job.op == "DELETE" || existing_op == "DELETE" {
+            "DELETE"
+        } else {
+            job.op.as_str()
+        };
         conn.execute("UPDATE index_jobs SET op=?1,payload_json=?2,updated_at=?3 WHERE job_id=?4", params![op, job.payload_json, now, job_id])?;
         return Ok(job_id);
     }

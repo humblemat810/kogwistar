@@ -33,6 +33,7 @@ tests, and optional integrations.
 | `JWT_ISS` | `kogwistar.server.auth_middleware` | Optional JWT issuer check. |
 | `JWT_AUD` | `kogwistar.server.auth_middleware` | Optional JWT audience check. |
 | `KOGWISTAR_API_TOKEN` | `kogwistar.cli` | Optional bearer token sent by `kogwistar api` HTTP requests; keep secret and provide through the environment, not command-line arguments. |
+| `KOGWISTAR_SERVER_ACL_ENABLED` | `kogwistar.server.bootstrap` | Opts every server-built graph engine into ACL-aware reads/writes. Defaults off so existing deployments preserve legacy behavior; set `1`, `true`, `yes`, or `on` only when ACL records and server claims are provisioned. |
 
 ## Native Rust API Server
 
@@ -47,6 +48,7 @@ tests, and optional integrations.
 | `KOGWISTAR_CHROMA_ENDPOINT` | Rust `kogwistar-server` | Optional Chroma HTTP endpoint. When paired with `KOGWISTAR_META_SQLITE_PATH`, enables authenticated graph reads through public MCP (neighbors, find-edges, shortest-path, and k-hop) and the internal `POST /internal/graph/mutations` batch route. For that write path, SQLite commits canonical graph events and durable embedding jobs atomically; Chroma is an eventual, revision-fenced projection, not part of the SQLite transaction. Standalone SQLite metadata mode remains without graph-write authority. Startup fails if Chroma cannot be configured. |
 | `KOGWISTAR_CHROMA_NODE_COLLECTION` | Rust `kogwistar-server` | Node collection for the optional SQLite-metadata/Chroma-graph composition; defaults to `nodes`. |
 | `KOGWISTAR_CHROMA_EDGE_COLLECTION` | Rust `kogwistar-server` | Edge collection for the optional SQLite-metadata/Chroma-graph composition; defaults to `edges`. |
+| `KOGWISTAR_CHROMA_DOCUMENT_COLLECTION` | Rust `kogwistar-server` | Optional dedicated document-vector collection. When set, `/api/document` atomically stores the canonical SQLite document and a durable `document_embedding` job; the background projection worker promotes vectors here eventually. Unset disables this projection and preserves SQLite-only document embedding storage. |
 | `KOGWISTAR_CHROMA_METRIC` | Rust `kogwistar-server` | Distance metric for the optional Chroma collections: `cosine` (default), `l2`/`squared_l2`, or `inner_product`/`ip`. Invalid values fail startup. |
 | `KOGWISTAR_EMBEDDING_PROVIDER` | Rust `kogwistar-server` | Enables Rust-side embedding provider construction; currently accepts `ollama`. |
 | `KOGWISTAR_EMBEDDING_MODEL` | Rust `kogwistar-server` | Ollama embedding model name; required when the provider is configured. |
