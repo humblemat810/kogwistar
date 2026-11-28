@@ -141,6 +141,15 @@ def test_python_pg_ocr_document_embedding_matches_serialized_content(
     assert stored["documents"] == [serialized_content]
     assert stored["metadatas"][0]["type"] == "ocr_document"
     assert stored["embeddings"][0] == embed([serialized_content])[0]
+    retrieved = backend.document_query(
+        query_embeddings=[embed([serialized_content])[0]],
+        n_results=1,
+        where={"type": "ocr_document"},
+        include=["documents", "metadatas", "distances"],
+    )
+    assert retrieved["ids"][0] == [document.id]
+    assert retrieved["documents"][0] == [serialized_content]
+    assert retrieved["metadatas"][0][0]["type"] == "ocr_document"
 
 
 def test_rust_postgres_vector_filters_match_python_backend(

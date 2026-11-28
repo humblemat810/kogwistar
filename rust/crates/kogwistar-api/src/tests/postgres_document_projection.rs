@@ -355,6 +355,36 @@
         assert_eq!(ocr_rows[0].metadata["doc_type"], "ocr_document");
         assert_eq!(ocr_rows[0].metadata["insertion_method"], "ocr-parser");
         assert_eq!(ocr_rows[0].embedding.as_deref(), Some(&[0.6, 0.8, 0.0][..]));
+        let ocr_vector_matches = reopened
+            .store
+            .graph_projection_vector_query(kogwistar_store::GraphProjectionVectorQuery {
+                scope: GraphScope {
+                    namespace: "docs".to_owned(),
+                    workspace_id: Some("workspace-a".to_owned()),
+                    graph_space: Some("knowledge".to_owned()),
+                },
+                table: "gke_documents".to_owned(),
+                query: kogwistar_store::VectorQuery {
+                    embedding: vec![0.6, 0.8, 0.0],
+                    limit: 1,
+                    metadata: MetadataFilter {
+                        equals: std::collections::BTreeMap::from([(
+                            "doc_type".to_owned(),
+                            json!("ocr_document"),
+                        )]),
+                    },
+                    metric: kogwistar_store::DistanceMetric::Cosine,
+                },
+                embedding_dim: 3,
+            })
+            .await
+            .unwrap();
+        assert_eq!(ocr_vector_matches.len(), 1);
+        assert_eq!(ocr_vector_matches[0].record.id, "ocr-document-route-test");
+        assert_eq!(
+            ocr_vector_matches[0].record.document.as_deref(),
+            ocr_rows[0].document.as_deref()
+        );
 
         let delete_token = encode(
             &Header::new(Algorithm::HS256),
