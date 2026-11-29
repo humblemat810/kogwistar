@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-pytestmark = pytest.mark.ci
+pytestmark = pytest.mark.docs_only
 import re
 from pathlib import Path
 

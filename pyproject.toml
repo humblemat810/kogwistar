@@ -123,6 +123,7 @@ kogwistar = [".env", ".env.*", "*.env", "*.env.*", "*.sqlite", "*.db", "*.pem", 
 [tool.pytest.ini_options]
 markers = [
   "ci: fast pull-request-safe tests",
+  "docs_only: documentation-only validation suite",
   "ci_full: full integration and end-to-end tests",
   "regression: regression coverage for changed or previously failing behavior",
   "slow: intentionally slow tests excluded from feature and regression profiles",
