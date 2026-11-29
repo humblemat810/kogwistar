@@ -21,16 +21,24 @@ def test_package_metadata_matches_the_supported_interpreter_matrix() -> None:
         assert f"Programming Language :: Python :: {minor}" in classifiers
 
 
-def test_published_release_version_matches_dl17_documentation() -> None:
+def test_source_release_version_matches_release_notes() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
-    published_version = metadata["version"]
+    source_version = metadata["version"]
+    release_notes = (ROOT / "docs" / f"release_{source_version}.md").read_text(
+        encoding="utf-8"
+    )
+    assert f"# Kogwistar {source_version}" in release_notes
+
+
+def test_runtime_support_documents_latest_published_release() -> None:
     support_doc = (ROOT / "docs" / "python-runtime-support.md").read_text(
         encoding="utf-8"
     )
-    assert f"PyPI `kogwistar=={published_version}`" in support_doc
-    assert f"Kogwistar {published_version} was published" in support_doc
+    latest_published_version = "0.7.2"
+    assert f"PyPI `kogwistar=={latest_published_version}`" in support_doc
+    assert f"Kogwistar {latest_published_version} was published" in support_doc
 
     worklist = (
         ROOT
@@ -48,6 +56,7 @@ def test_published_release_version_matches_dl17_documentation() -> None:
         row = next(
             line for line in worklist.splitlines() if line.startswith(f"| {item_id} |")
         )
-        assert published_version in row, (
-            f"{item_id} must reference published version {published_version}"
+        assert latest_published_version in row, (
+            f"{item_id} must reference latest published version "
+            f"{latest_published_version}"
         )
