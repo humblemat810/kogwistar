@@ -17,7 +17,7 @@ If the README uses terms like `substrate`, `harness`, `projection`, or `replay`,
 
 - Beginner / evaluator: start at Tutorials 01-04 if you want quick proof the repo is real.
 - Builder / integrator: continue with Tutorials 05-09 and 11-12 if you need to build on it.
-- Advanced / contributor: finish with Tutorials 10, 13, 14, 15, 18, 19, 20, 23, 24, 25, and 26 if you need replay, invariants, lifecycle audit, nested runtime orchestration, reusable projection substrates, lane messaging, recovery visibility, and durable operational state.
+- Advanced / contributor: finish with Tutorials 10, 13, 14, 15, 18, 19, 20, 23, 24, 25, 26, 27, and 28 if you need replay, invariants, lifecycle audit, nested runtime orchestration, reusable projection substrates, lane messaging, recovery visibility, durable state, and dual-language execution.
 
 ## Recommended Order
 
@@ -49,6 +49,7 @@ If the README uses terms like `substrate`, `harness`, `projection`, or `replay`,
 25. [25 Async Runtime Basics](./tutorials/25_async_runtime_tutorial.md)
 26. [26 Recovery and Durable Operational State](./tutorials/26_recovery_and_durable_operational_state.md)
 27. [27 Building Reliable Workflow Loops](./tutorials/27_building_reliable_workflow_loops.md)
+28. [28 Python and Rust Runtime Paths](./tutorials/28_python_rust_runtime_paths.md)
 
 ## How To Use The Tutorials
 

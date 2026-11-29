@@ -38,6 +38,7 @@ NUMBERED_DOCS = [
     TUTORIALS_DIR / "24_acl_visibility_tutorial.md",
     TUTORIALS_DIR / "25_async_runtime_tutorial.md",
     TUTORIALS_DIR / "26_recovery_and_durable_operational_state.md",
+    TUTORIALS_DIR / "28_python_rust_runtime_paths.md",
 ]
 
 LEGACY_LEVEL_DOCS = [
