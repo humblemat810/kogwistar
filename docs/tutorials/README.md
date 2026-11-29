@@ -10,6 +10,7 @@ Use [docs/LEARNING_PATH.md](../LEARNING_PATH.md) as the main entrypoint. This pa
 - New async runtime tutorial: [25 Async Runtime Basics](./25_async_runtime_tutorial.md)
 - Recovery / durable operational state: [26 Recovery and Durable Operational State](./26_recovery_and_durable_operational_state.md)
 - Reliable workflow loops: [27 Building Reliable Workflow Loops](./27_building_reliable_workflow_loops.md)
+- Python/Rust execution paths: [28 Python and Rust Runtime Paths](./28_python_rust_runtime_paths.md)
 
 ## Learning Path Docs
 
@@ -40,6 +41,7 @@ Use [docs/LEARNING_PATH.md](../LEARNING_PATH.md) as the main entrypoint. This pa
 - [25 Async Runtime Basics](./25_async_runtime_tutorial.md)
 - [26 Recovery and Durable Operational State](./26_recovery_and_durable_operational_state.md)
 - [27 Building Reliable Workflow Loops](./27_building_reliable_workflow_loops.md)
+- [28 Python and Rust Runtime Paths](./28_python_rust_runtime_paths.md)
 
 ## VS Code Companion Files
 
@@ -140,4 +142,5 @@ These remain supported on purpose. They are not obsolete copies of the numbered 
 | Hard to audit what was actually used | Pointer projection with provenance | `reference_pointer` nodes via `MemoryRetriever.pin_selected` and `KnowledgeRetriever.pin_selected` |
 | Agent loops can run forever | Event-sourced inbox/outbox + TTL guardrails | `scripts/claw_runtime_loop.py` |
 | Need live observability for graph updates | CDC bridge and websocket stream | `scripts/claw_runtime_loop.py run-cdc-bridge` |
+| Need one workflow to mix Python and Rust steps | Rust runtime authority plus explicit per-node executor targets | [28 Python and Rust Runtime Paths](./28_python_rust_runtime_paths.md) |
 

@@ -12,6 +12,9 @@
   Python contracts.
 - Complete OCR graph/vector projection and rollback coverage across the
   declared in-memory, PostgreSQL, and Chroma compositions.
+- Add downstream-ready Python-only, Rust-native, and mixed Python/Rust runtime
+  recipes in [Tutorial 28](tutorials/28_python_rust_runtime_paths.md), tied to
+  the executable runtime integration tests.
 
 ## Compatibility
 
