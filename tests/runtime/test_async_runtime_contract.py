@@ -4,6 +4,7 @@ import asyncio
 import copy
 import queue
 import time
+from typing import Any
 
 import pytest
 
@@ -18,7 +19,7 @@ from kogwistar.runtime.runtime import (
     RunResult,
     apply_state_update_inplace,
 )
-from kogwistar.runtime.telemetry import TraceContext
+from kogwistar.runtime.telemetry import EventEmitter, TraceContext
 
 pytestmark = [pytest.mark.ci, pytest.mark.runtime, pytest.mark.runtime_async]
 
@@ -199,6 +200,12 @@ def test_async_runtime_native_scheduler_sync_handlers_run_inline_without_to_thre
 
         return _run
 
+    telemetry_events: list[dict[str, Any]] = []
+
+    class _EventCollector:
+        def emit(self, event: dict[str, Any]) -> None:
+            telemetry_events.append(event)
+
     rt = AsyncWorkflowRuntime(
         workflow_engine=workflow_engine,
         conversation_engine=conversation_engine,
@@ -206,6 +213,7 @@ def test_async_runtime_native_scheduler_sync_handlers_run_inline_without_to_thre
         predicate_registry={},
         checkpoint_every_n_steps=1,
         max_workers=1,
+        events=EventEmitter(sink=_EventCollector()),
         experimental_native_scheduler=True,
     )
 
@@ -223,6 +231,12 @@ def test_async_runtime_native_scheduler_sync_handlers_run_inline_without_to_thre
     assert out.final_state["last_op"] == "leaf"
     assert handler_threads
     assert set(handler_threads) == {caller_thread}
+    terminal_events = [
+        event for event in telemetry_events if event["type"] == "workflow_run_completed"
+    ]
+    assert len(terminal_events) == 1
+    assert terminal_events[0]["run_id"] == "run-inline"
+    assert terminal_events[0]["trace_id"]
 
 
 def test_async_runtime_fences_concurrent_duplicate_run_ids(tmp_path):

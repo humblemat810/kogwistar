@@ -1709,6 +1709,43 @@ class AsyncWorkflowRuntime(BaseRuntime[AsyncStepResolver], WorkflowExecutor):
                     )
                 except Exception:
                     pass
+        terminal_event_type = {
+            "succeeded": "workflow_run_completed",
+            "failure": "workflow_run_failed",
+            "cancelled": "workflow_run_cancelled",
+            "suspended": "workflow_run_suspended",
+        }.get(status)
+        if terminal_event_type is not None and callable(emit_event):
+            try:
+                terminal_context = (
+                    run_trace_context.child_span(
+                        token_id=str(run_id),
+                        step_seq=max(0, int(accepted_step_seq)),
+                        node_id="run",
+                    )
+                    if run_trace_context is not None
+                    else TraceContext(
+                        run_id=str(run_id),
+                        token_id=str(run_id),
+                        step_seq=max(0, int(accepted_step_seq)),
+                        node_id="run",
+                        attempt=1,
+                        conversation_id=str(conversation_id),
+                        turn_node_id=str(turn_node_id),
+                    )
+                )
+                terminal_payload: dict[str, Any] = {"workflow_id": str(workflow_id)}
+                if status == "failure":
+                    terminal_payload["errors"] = [
+                        str(error)[-4_000:] for error in failure_errors
+                    ]
+                emit_event(
+                    type=terminal_event_type,
+                    ctx=terminal_context,
+                    payload=terminal_payload,
+                )
+            except Exception:
+                pass
         if status != "cancelled":
             _persist_rt_join_snapshot()
 
