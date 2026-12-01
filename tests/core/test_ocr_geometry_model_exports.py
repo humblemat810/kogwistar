@@ -1,3 +1,5 @@
+# Legacy Python export compatibility only.  Active OCR application models and
+# runtime/provider execution belong to kg-doc-parser.
 from kogwistar.engine_core.models import (
     NonText_box_2d,
     NonTextCluster,

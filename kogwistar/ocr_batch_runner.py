@@ -1,24 +1,23 @@
+"""Backward-compatible, provider-neutral OCR batch primitives.
+
+Kogwistar core owns reusable rendering and batching mechanics.  Active Gemini
+OCR execution is runtime-backed and belongs to ``kg-doc-parser``; do not add
+direct provider orchestration to this compatibility module.
+"""
+
 from __future__ import annotations
 
 import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
 from .engine_core.models import OCRClusterResponse
-from .llm_structured_output import build_structured_output_runnable
-from .llm_tasks.providers import SupportsStructuredOutput
-from .ocr import (
-    RawOCRResponse,
-    RawOCRResponse_to_OCRClusterResponse,
-    get_messages,
-)
 
 __all__ = [
     "OCRBatchResult",
     "OCRPageProvider",
-    "build_gemini_ocr_page",
     "poppler_available",
     "run_ocr_batch",
 ]
@@ -134,53 +133,3 @@ def run_ocr_batch(
 
     result.finished_at = time.time()
     return result
-
-def build_gemini_ocr_page(
-    gemini_key: str,
-    *,
-    model_name: str = "gemini-2.5-flash",
-    temperature: float = 0.1,
-    max_retries: int = 2,
-    timeout: int | None = None,
-) -> OCRPageProvider:
-# Build a Gemini-backed OCRPageProvider.
-    if not gemini_key or not isinstance(gemini_key, str) or not gemini_key.startswith("AIza"):
-        raise ValueError("gemini_key must be a Google API key starting with 'AIza'")
-
-    def ocr_page(image_path: Path, page_number: int) -> OCRClusterResponse:
-        image_path = Path(image_path)
-
-        try:
-            from langchain_google_genai import ChatGoogleGenerativeAI
-        except ImportError as exc:
-            raise RuntimeError(
-                "langchain-google-genai is not installed; install it with "
-                "'pip install kogwistar[ingestion-gemini]' to use the Gemini OCR provider."
-            ) from exc
-
-        sys_message, img_message = get_messages(str(image_path))
-
-        llm = ChatGoogleGenerativeAI(
-            model=model_name,
-            temperature=temperature,
-            max_tokens=None,
-            timeout=timeout,
-            max_retries=max_retries,
-        )
-
-        chain = build_structured_output_runnable(
-            cast(SupportsStructuredOutput, llm),
-            RawOCRResponse,
-            include_raw=True,
-        )
-        result = chain.invoke([sys_message, img_message])
-        parsed = result.get("parsed") if isinstance(result, dict) else None
-        if parsed is None:
-            raise ValueError(
-                f"Gemini returned no parsed OCR response for page {page_number} "
-                f"({image_path})"
-            )
-
-        return RawOCRResponse_to_OCRClusterResponse(parsed)
-
-    return ocr_page

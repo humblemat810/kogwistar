@@ -1,4 +1,8 @@
-"""Typed geometry records used by OCR document models."""
+"""Legacy Python OCR geometry exports.
+
+These records remain for backward compatibility.  The active parser owns its
+OCR application models and runtime-backed provider pathways.
+"""
 
 from pydantic import BaseModel, Field
 from pydantic_extension.model_slicing import DtoType, ModeSlicingMixin

@@ -14,7 +14,6 @@ pub mod document_rollback;
 pub mod embedding;
 pub mod index_worker;
 pub mod ocr_batch_runner;
-pub mod ocr_geometry;
 pub mod projection_worker;
 mod worker_lease;
 pub use worker_lease::with_lane_claim_renewal;

@@ -2,14 +2,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from kogwistar.ocr_batch_runner import (
     OCRBatchResult,
-    build_gemini_ocr_page,
-    poppler_available,
     run_ocr_batch,
 )
 
@@ -42,9 +39,14 @@ def _make_mock_image(path: Path) -> MagicMock:
     return img
 
 
+def _pdf2image_module(convert_from_path: MagicMock) -> ModuleType:
+    module = ModuleType("pdf2image")
+    module.convert_from_path = convert_from_path
+    return module
+
+
 @patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
-@patch("pdf2image.convert_from_path")
-def test_run_ocr_batch_success(mock_convert, mock_poppler, tmp_path) -> None:
+def test_run_ocr_batch_success(mock_poppler, tmp_path) -> None:
     """All pages succeed; batch aggregates results."""
     pdf_path = tmp_path / "doc.pdf"
     pdf_path.write_text("fake pdf")
@@ -52,6 +54,7 @@ def test_run_ocr_batch_success(mock_convert, mock_poppler, tmp_path) -> None:
 
     img1 = _make_mock_image(tmp_path / "page_0001.png")
     img2 = _make_mock_image(tmp_path / "page_0002.png")
+    mock_convert = MagicMock()
     mock_convert.return_value = [img1, img2]
 
     def fake_ocr(image_path: Path, page_number: int):
@@ -74,7 +77,8 @@ def test_run_ocr_batch_success(mock_convert, mock_poppler, tmp_path) -> None:
             contains_table=False,
         )
 
-    result = run_ocr_batch(pdf_path, fake_ocr, output_dir=out_dir, dpi=200)
+    with patch.dict("sys.modules", {"pdf2image": _pdf2image_module(mock_convert)}):
+        result = run_ocr_batch(pdf_path, fake_ocr, output_dir=out_dir, dpi=200)
 
     assert result.total_pages == 2
     assert result.success_count == 2
@@ -86,8 +90,7 @@ def test_run_ocr_batch_success(mock_convert, mock_poppler, tmp_path) -> None:
 
 
 @patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
-@patch("pdf2image.convert_from_path")
-def test_run_ocr_batch_one_page_fails(mock_convert, mock_poppler, tmp_path) -> None:
+def test_run_ocr_batch_one_page_fails(mock_poppler, tmp_path) -> None:
     """One bad page does not abort the whole batch."""
     pdf_path = tmp_path / "doc.pdf"
     pdf_path.write_text("fake pdf")
@@ -95,6 +98,7 @@ def test_run_ocr_batch_one_page_fails(mock_convert, mock_poppler, tmp_path) -> N
 
     img1 = _make_mock_image(tmp_path / "page_0001.png")
     img2 = _make_mock_image(tmp_path / "page_0002.png")
+    mock_convert = MagicMock()
     mock_convert.return_value = [img1, img2]
 
     from kogwistar.engine_core.ocr_page_models import OCRClusterResponse
@@ -120,7 +124,8 @@ def test_run_ocr_batch_one_page_fails(mock_convert, mock_poppler, tmp_path) -> N
             contains_table=False,
         )
 
-    result = run_ocr_batch(pdf_path, flaky_ocr, output_dir=out_dir, dpi=200)
+    with patch.dict("sys.modules", {"pdf2image": _pdf2image_module(mock_convert)}):
+        result = run_ocr_batch(pdf_path, flaky_ocr, output_dir=out_dir, dpi=200)
 
     assert result.total_pages == 2
     assert result.success_count == 1
@@ -132,8 +137,7 @@ def test_run_ocr_batch_one_page_fails(mock_convert, mock_poppler, tmp_path) -> N
 
 
 @patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
-@patch("pdf2image.convert_from_path")
-def test_run_ocr_batch_skip_existing(mock_convert, mock_poppler, tmp_path) -> None:
+def test_run_ocr_batch_skip_existing(mock_poppler, tmp_path) -> None:
     """Cached JSON results are reused when skip_existing=True."""
     pdf_path = tmp_path / "doc.pdf"
     pdf_path.write_text("fake pdf")
@@ -141,6 +145,7 @@ def test_run_ocr_batch_skip_existing(mock_convert, mock_poppler, tmp_path) -> No
     out_dir.mkdir(parents=True)
 
     img1 = _make_mock_image(tmp_path / "page_0001.png")
+    mock_convert = MagicMock()
     mock_convert.return_value = [img1]
 
     cached = {
@@ -169,48 +174,37 @@ def test_run_ocr_batch_skip_existing(mock_convert, mock_poppler, tmp_path) -> No
         call_count += 1
         raise AssertionError("ocr_page should not be called when cache exists")
 
-    result = run_ocr_batch(pdf_path, counting_ocr, output_dir=out_dir, dpi=200, skip_existing=True)
+    with patch.dict("sys.modules", {"pdf2image": _pdf2image_module(mock_convert)}):
+        result = run_ocr_batch(
+            pdf_path,
+            counting_ocr,
+            output_dir=out_dir,
+            dpi=200,
+            skip_existing=True,
+        )
 
     assert call_count == 0
     assert result.success_count == 1
     assert result.failure_count == 0
 
 
-def test_build_gemini_ocr_page_invalid_key() -> None:
-    """build_gemini_ocr_page rejects keys that do not start with "AIza"."""
-    with pytest.raises(ValueError, match="AIza"):
-        build_gemini_ocr_page("not-a-valid-key")
+def test_ocr_batch_runner_remains_provider_neutral() -> None:
+    """Core exposes reusable primitives, not a direct Gemini application path."""
+    import kogwistar.ocr_batch_runner as batch_runner
 
-
-def test_build_gemini_ocr_page_empty_key() -> None:
-    """Empty key raises ValueError."""
-    with pytest.raises(ValueError, match="AIza"):
-        build_gemini_ocr_page("")
-
-
-@patch("kogwistar.ocr_batch_runner.get_messages")
-@patch("kogwistar.ocr_batch_runner.build_structured_output_runnable")
-@patch("langchain_google_genai.ChatGoogleGenerativeAI")
-def test_build_gemini_ocr_page_valid_key(mock_llm, mock_runnable, mock_get_messages) -> None:
-    """Valid key builds a provider without calling the LLM yet."""
-    mock_llm.return_value = MagicMock()
-    mock_runnable.return_value = MagicMock()
-    mock_get_messages.return_value = (MagicMock(), MagicMock())
-
-    provider = build_gemini_ocr_page("AIzaValidKey123", model_name="gemini-2.5-flash")
-
-    assert callable(provider)
+    assert "build_gemini_ocr_page" not in batch_runner.__all__
+    assert not hasattr(batch_runner, "build_gemini_ocr_page")
 
 
 @patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
-@patch("pdf2image.convert_from_path")
-def test_run_ocr_batch_first_last_page(mock_convert, mock_poppler, tmp_path) -> None:
+def test_run_ocr_batch_first_last_page(mock_poppler, tmp_path) -> None:
     """first_page and last_page are passed through to convert_from_path."""
     pdf_path = tmp_path / "doc.pdf"
     pdf_path.write_text("fake pdf")
     out_dir = tmp_path / "ocr_out"
 
     img1 = _make_mock_image(tmp_path / "page_0003.png")
+    mock_convert = MagicMock()
     mock_convert.return_value = [img1]
 
     from kogwistar.engine_core.ocr_page_models import OCRClusterResponse
@@ -234,7 +228,15 @@ def test_run_ocr_batch_first_last_page(mock_convert, mock_poppler, tmp_path) -> 
             contains_table=False,
         )
 
-    run_ocr_batch(pdf_path, simple_ocr, output_dir=out_dir, dpi=200, first_page=3, last_page=3)
+    with patch.dict("sys.modules", {"pdf2image": _pdf2image_module(mock_convert)}):
+        run_ocr_batch(
+            pdf_path,
+            simple_ocr,
+            output_dir=out_dir,
+            dpi=200,
+            first_page=3,
+            last_page=3,
+        )
 
     call_kwargs = mock_convert.call_args.kwargs
     assert call_kwargs["first_page"] == 3

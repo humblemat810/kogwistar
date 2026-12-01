@@ -1,3 +1,10 @@
+"""Legacy direct-OCR compatibility surface.
+
+The functions here preserve historical Python callers only.  New OCR
+execution is runtime-backed in ``kg-doc-parser``; do not revive the direct
+Gemini path below as a current workflow or port it into Kogwistar core.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -73,6 +80,8 @@ except Exception:  # pragma: no cover - depends on optional env
     SystemMessage = _MissingOCRDependency  # type: ignore[assignment]
 
 try:
+    # Legacy compatibility only: direct Gemini execution below bypasses the
+    # Kogwistar runtime.  Current Gemini OCR belongs to kg-doc-parser.
     from langchain_google_genai import ChatGoogleGenerativeAI
 except Exception:  # pragma: no cover - depends on optional env
     ChatGoogleGenerativeAI = _MissingOCRDependency  # type: ignore[assignment]

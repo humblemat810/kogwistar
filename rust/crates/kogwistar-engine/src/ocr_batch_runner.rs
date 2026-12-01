@@ -1,5 +1,10 @@
-use crate::ocr_geometry::OcrClusterResponse;
-use serde::{Deserialize, Serialize};
+//! Provider-neutral OCR rendering and batching primitives.
+//!
+//! Application OCR models and runtime/provider orchestration belong in
+//! `kg-doc-parser`.  Keep this module limited to reusable mechanics so core
+//! and parser runtimes can share them without duplicating model contracts.
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,23 +12,19 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
-pub trait OcrPageProvider {
-    fn ocr_page(
-        &mut self,
-        image_path: &Path,
-        page_number: u32,
-    ) -> Result<OcrClusterResponse, String>;
+pub trait OcrPagePayload: Serialize + DeserializeOwned {
+    fn validate(&self) -> Result<(), String>;
 }
 
-impl<F> OcrPageProvider for F
+pub trait OcrPageProvider<T> {
+    fn ocr_page(&mut self, image_path: &Path, page_number: u32) -> Result<T, String>;
+}
+
+impl<F, T> OcrPageProvider<T> for F
 where
-    F: FnMut(&Path, u32) -> Result<OcrClusterResponse, String>,
+    F: FnMut(&Path, u32) -> Result<T, String>,
 {
-    fn ocr_page(
-        &mut self,
-        image_path: &Path,
-        page_number: u32,
-    ) -> Result<OcrClusterResponse, String> {
+    fn ocr_page(&mut self, image_path: &Path, page_number: u32) -> Result<T, String> {
         self(image_path, page_number)
     }
 }
@@ -67,17 +68,17 @@ impl Default for OcrBatchOptions {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct OcrBatchResult {
+pub struct OcrBatchResult<T> {
     pub pdf_path: PathBuf,
     pub total_pages: usize,
-    pub completed: Vec<OcrClusterResponse>,
+    pub completed: Vec<T>,
     pub failed: Vec<(u32, String)>,
     pub output_dir: Option<PathBuf>,
     pub started_at: f64,
     pub finished_at: Option<f64>,
 }
 
-impl OcrBatchResult {
+impl<T> OcrBatchResult<T> {
     pub fn success_count(&self) -> usize {
         self.completed.len()
     }
@@ -206,12 +207,12 @@ pub enum OcrBatchError {
     Render(String),
 }
 
-pub fn run_ocr_batch(
+pub fn run_ocr_batch<T: OcrPagePayload>(
     pdf_path: &Path,
     renderer: &mut dyn PdfPageRenderer,
-    provider: &mut dyn OcrPageProvider,
+    provider: &mut dyn OcrPageProvider<T>,
     options: OcrBatchOptions,
-) -> Result<OcrBatchResult, OcrBatchError> {
+) -> Result<OcrBatchResult<T>, OcrBatchError> {
     renderer.ensure_ready().map_err(OcrBatchError::Render)?;
 
     let pdf_path = pdf_path
@@ -254,24 +255,24 @@ pub fn run_ocr_batch(
         if options.skip_existing && json_path.exists() {
             let cached = fs::read_to_string(&json_path)
                 .ok()
-                .and_then(|payload| serde_json::from_str::<OcrClusterResponse>(&payload).ok())
-                .and_then(|cluster| cluster.validate().ok().map(|_| cluster));
-            if let Some(cluster) = cached {
-                result.completed.push(cluster);
+                .and_then(|payload| serde_json::from_str::<T>(&payload).ok())
+                .and_then(|payload| payload.validate().ok().map(|_| payload));
+            if let Some(payload) = cached {
+                result.completed.push(payload);
                 continue;
             }
         }
 
         match provider.ocr_page(image_path, page_number) {
-            Ok(cluster) => {
-                if let Err(error) = cluster.validate() {
+            Ok(payload) => {
+                if let Err(error) = payload.validate() {
                     result.failed.push((page_number, error.to_string()));
                     continue;
                 }
-                if let Ok(payload) = serde_json::to_string_pretty(&cluster) {
-                    let _ = fs::write(&json_path, payload);
+                if let Ok(serialized) = serde_json::to_string_pretty(&payload) {
+                    let _ = fs::write(&json_path, serialized);
                 }
-                result.completed.push(cluster);
+                result.completed.push(payload);
             }
             Err(error) => {
                 result.failed.push((page_number, error));
@@ -306,26 +307,27 @@ fn page_number_from_path(path: &Path) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ocr_geometry::{ScanQuality, TextCluster};
     use std::cell::RefCell;
 
-    fn empty_page_cluster() -> OcrClusterResponse {
-        OcrClusterResponse {
-            ocr_text_clusters: Vec::new(),
-            non_text_objects: Vec::new(),
-            is_empty_page: Some(true),
-            printed_page_number: None,
-            meaningful_ordering: Vec::new(),
-            page_x_min: 0.0,
-            page_x_max: 0.0,
-            page_y_min: 0.0,
-            page_y_max: 0.0,
-            estimated_rotation_degrees: 0.0,
-            incomplete_words_on_edge: false,
-            incomplete_text: false,
-            data_loss_likelihood: 0.0,
-            scan_quality: ScanQuality::High,
-            contains_table: false,
+    #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+    struct TestPagePayload {
+        text: String,
+        is_empty_page: bool,
+    }
+
+    impl OcrPagePayload for TestPagePayload {
+        fn validate(&self) -> Result<(), String> {
+            if self.is_empty_page == !self.text.is_empty() {
+                return Err("is_empty_page conflicts with payload text".to_owned());
+            }
+            Ok(())
+        }
+    }
+
+    fn empty_page_payload() -> TestPagePayload {
+        TestPagePayload {
+            text: String::new(),
+            is_empty_page: true,
         }
     }
 
@@ -368,7 +370,7 @@ mod tests {
         let mut provider = |image_path: &Path, page_number: u32| {
             if page_number == 1 {
                 assert!(image_path.ends_with("page_0001.png"));
-                Ok(empty_page_cluster())
+                Ok(empty_page_payload())
             } else {
                 Err("timeout".to_owned())
             }
@@ -399,7 +401,7 @@ mod tests {
         let cached_path = temp_dir.join("page_0001.json");
         fs::write(
             &cached_path,
-            serde_json::to_string(&empty_page_cluster()).unwrap(),
+            serde_json::to_string(&empty_page_payload()).unwrap(),
         )
         .unwrap();
         let mut renderer = FakeRenderer {
@@ -409,7 +411,7 @@ mod tests {
             seen_last_page: RefCell::new(None),
         };
         let mut provider =
-            |_image_path: &Path, _page_number: u32| -> Result<OcrClusterResponse, String> {
+            |_image_path: &Path, _page_number: u32| -> Result<TestPagePayload, String> {
                 Err("provider should not run".to_owned())
             };
 
@@ -444,17 +446,9 @@ mod tests {
         let mut provider = |image_path: &Path, page_number: u32| {
             fs::write(image_path, b"png").unwrap();
             assert_eq!(page_number, 1);
-            Ok(OcrClusterResponse {
-                is_empty_page: Some(false),
-                ocr_text_clusters: vec![TextCluster {
-                    text: "page text".to_owned(),
-                    bb_x_min: 0.0,
-                    bb_x_max: 1.0,
-                    bb_y_min: 0.0,
-                    bb_y_max: 1.0,
-                    cluster_number: 0,
-                }],
-                ..empty_page_cluster()
+            Ok(TestPagePayload {
+                text: "page text".to_owned(),
+                is_empty_page: false,
             })
         };
 
@@ -498,7 +492,7 @@ mod tests {
         };
         let mut provider = |_image_path: &Path, page_number: u32| {
             assert_eq!(page_number, 1);
-            Ok(empty_page_cluster())
+            Ok(empty_page_payload())
         };
 
         let result = run_ocr_batch(
@@ -512,7 +506,7 @@ mod tests {
         )
         .unwrap();
 
-        let cached: OcrClusterResponse =
+        let cached: TestPagePayload =
             serde_json::from_str(&fs::read_to_string(temp_dir.join("page_0001.json")).unwrap())
                 .unwrap();
         assert_eq!(result.success_count(), 1);
@@ -528,18 +522,13 @@ mod tests {
         ));
         fs::create_dir_all(&temp_dir).unwrap();
         fs::write(temp_dir.join("doc.pdf"), b"pdf").unwrap();
-        let mut invalid_cluster = empty_page_cluster();
-        invalid_cluster.ocr_text_clusters.push(TextCluster {
+        let invalid_payload = TestPagePayload {
             text: "invalid".to_owned(),
-            bb_x_min: 0.0,
-            bb_x_max: 1.0,
-            bb_y_min: 0.0,
-            bb_y_max: 1.0,
-            cluster_number: 0,
-        });
+            is_empty_page: true,
+        };
         fs::write(
             temp_dir.join("page_0001.json"),
-            serde_json::to_string(&invalid_cluster).unwrap(),
+            serde_json::to_string(&invalid_payload).unwrap(),
         )
         .unwrap();
         let mut renderer = FakeRenderer {
@@ -548,7 +537,7 @@ mod tests {
             seen_first_page: RefCell::new(None),
             seen_last_page: RefCell::new(None),
         };
-        let mut provider = |_image_path: &Path, _page_number: u32| Ok(empty_page_cluster());
+        let mut provider = |_image_path: &Path, _page_number: u32| Ok(empty_page_payload());
 
         let result = run_ocr_batch(
             &temp_dir.join("doc.pdf"),
@@ -563,7 +552,7 @@ mod tests {
 
         assert_eq!(result.success_count(), 1);
         assert_eq!(result.failure_count(), 0);
-        let cached: OcrClusterResponse =
+        let cached: TestPagePayload =
             serde_json::from_str(&fs::read_to_string(temp_dir.join("page_0001.json")).unwrap())
                 .unwrap();
         assert!(cached.validate().is_ok());
@@ -580,7 +569,7 @@ mod tests {
         fs::write(temp_dir.join("doc.pdf"), b"pdf").unwrap();
         fs::write(
             temp_dir.join("page_0001.json"),
-            serde_json::to_string(&empty_page_cluster()).unwrap(),
+            serde_json::to_string(&empty_page_payload()).unwrap(),
         )
         .unwrap();
         let mut renderer = FakeRenderer {
@@ -590,9 +579,10 @@ mod tests {
             seen_last_page: RefCell::new(None),
         };
         let mut provider = |_image_path: &Path, _page_number: u32| {
-            let mut cluster = empty_page_cluster();
-            cluster.printed_page_number = Some("called".to_owned());
-            Ok(cluster)
+            Ok(TestPagePayload {
+                text: "called".to_owned(),
+                is_empty_page: false,
+            })
         };
 
         let result = run_ocr_batch(
@@ -607,14 +597,11 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            result.completed[0].printed_page_number.as_deref(),
-            Some("called")
-        );
-        let cached: OcrClusterResponse =
+        assert_eq!(result.completed[0].text, "called");
+        let cached: TestPagePayload =
             serde_json::from_str(&fs::read_to_string(temp_dir.join("page_0001.json")).unwrap())
                 .unwrap();
-        assert_eq!(cached.printed_page_number.as_deref(), Some("called"));
+        assert_eq!(cached.text, "called");
         assert!(fs::remove_dir_all(&temp_dir).is_ok());
     }
 
@@ -632,7 +619,9 @@ mod tests {
             seen_first_page: RefCell::new(None),
             seen_last_page: RefCell::new(None),
         };
-        let mut provider = |_image_path: &Path, _page_number: u32| Err("boom".to_owned());
+        let mut provider = |_image_path: &Path,
+                            _page_number: u32|
+         -> Result<TestPagePayload, String> { Err("boom".to_owned()) };
 
         let result = run_ocr_batch(
             &temp_dir.join("doc.pdf"),
@@ -665,16 +654,10 @@ mod tests {
             seen_last_page: RefCell::new(None),
         };
         let mut provider = |_image_path: &Path, _page_number: u32| {
-            let mut invalid_cluster = empty_page_cluster();
-            invalid_cluster.ocr_text_clusters.push(TextCluster {
+            Ok(TestPagePayload {
                 text: "invalid".to_owned(),
-                bb_x_min: 0.0,
-                bb_x_max: 1.0,
-                bb_y_min: 0.0,
-                bb_y_max: 1.0,
-                cluster_number: 0,
-            });
-            Ok(invalid_cluster)
+                is_empty_page: true,
+            })
         };
 
         let result = run_ocr_batch(
@@ -710,7 +693,7 @@ mod tests {
             seen_first_page: RefCell::new(None),
             seen_last_page: RefCell::new(None),
         };
-        let mut provider = |_image_path: &Path, _page_number: u32| Ok(empty_page_cluster());
+        let mut provider = |_image_path: &Path, _page_number: u32| Ok(empty_page_payload());
 
         let result = run_ocr_batch(
             &temp_dir.join("scan.pdf"),
@@ -741,9 +724,10 @@ mod tests {
         let mut renderer = PopplerPageRenderer {
             executable_path: PathBuf::from("kogwistar-definitely-missing-pdftoppm"),
         };
-        let mut provider = |_image_path: &Path, _page_number: u32| {
-            panic!("provider must not run when Poppler is unavailable")
-        };
+        let mut provider =
+            |_image_path: &Path, _page_number: u32| -> Result<TestPagePayload, String> {
+                panic!("provider must not run when Poppler is unavailable")
+            };
 
         let result = run_ocr_batch(
             &temp_dir.join("doc.pdf"),
