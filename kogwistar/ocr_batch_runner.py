@@ -69,7 +69,6 @@ def run_ocr_batch(
     dpi: int = 200,
     first_page: int | None = None,
     last_page: int | None = None,
-    poppler_path: str | Path | None = None,
     skip_existing: bool = True,
     allowed_output_root: str | Path | None = None,
 ) -> OCRBatchResult:
@@ -108,7 +107,6 @@ def run_ocr_batch(
         dpi=dpi,
         first_page=first_page,
         last_page=last_page,
-        poppler_path=str(poppler_path) if poppler_path is not None else None,
     )
 
     result = OCRBatchResult(pdf_path=pdf_path, total_pages=len(images), output_dir=output_dir)
