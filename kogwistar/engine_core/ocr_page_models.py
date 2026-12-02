@@ -1,4 +1,8 @@
-"""Validated OCR response and persisted page models."""
+"""Legacy Python OCR response and persisted-page compatibility models.
+
+The active parser owns OCR application models and runtime/provider execution;
+Kogwistar core keeps these Python exports only for compatibility.
+"""
 
 from __future__ import annotations
 
