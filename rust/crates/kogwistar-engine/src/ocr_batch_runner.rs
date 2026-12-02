@@ -90,7 +90,10 @@ impl<T> OcrBatchResult<T> {
 
 #[derive(Clone, Debug)]
 pub struct PopplerPageRenderer {
-    pub executable_path: PathBuf,
+    // Keep executable selection outside caller-provided configuration. A
+    // trusted process may resolve `pdftoppm` through PATH, but model or document
+    // input must not be able to choose an arbitrary program to execute.
+    executable_path: PathBuf,
 }
 
 impl Default for PopplerPageRenderer {
@@ -102,6 +105,27 @@ impl Default for PopplerPageRenderer {
 }
 
 impl PopplerPageRenderer {
+    #[cfg(test)]
+    fn with_executable_path(executable_path: impl Into<PathBuf>) -> Self {
+        Self {
+            executable_path: executable_path.into(),
+        }
+    }
+
+    fn validate_executable_path(&self) -> Result<(), String> {
+        let Some(file_name) = self.executable_path.file_name().and_then(OsStr::to_str) else {
+            return Err("invalid Poppler executable path: missing file name".to_owned());
+        };
+        let normalized = file_name.to_ascii_lowercase();
+        if normalized == "pdftoppm" || normalized == "pdftoppm.exe" {
+            Ok(())
+        } else {
+            Err(format!(
+                "invalid Poppler executable '{file_name}': only 'pdftoppm' is allowed"
+            ))
+        }
+    }
+
     pub fn poppler_available(&self) -> bool {
         Command::new(&self.executable_path)
             .arg("-v")
@@ -122,6 +146,7 @@ fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
 
 impl PdfPageRenderer for PopplerPageRenderer {
     fn ensure_ready(&self) -> Result<(), String> {
+        self.validate_executable_path()?;
         if self.poppler_available() {
             Ok(())
         } else {
@@ -721,9 +746,9 @@ mod tests {
         ));
         fs::create_dir_all(&temp_dir).unwrap();
         fs::write(temp_dir.join("doc.pdf"), b"pdf").unwrap();
-        let mut renderer = PopplerPageRenderer {
-            executable_path: PathBuf::from("kogwistar-definitely-missing-pdftoppm"),
-        };
+        let mut renderer = PopplerPageRenderer::with_executable_path(
+            PathBuf::from("kogwistar-definitely-missing-poppler").join("pdftoppm.exe"),
+        );
         let mut provider =
             |_image_path: &Path, _page_number: u32| -> Result<TestPagePayload, String> {
                 panic!("provider must not run when Poppler is unavailable")
@@ -741,6 +766,20 @@ mod tests {
 
         assert!(result.is_err());
         assert!(fs::remove_dir_all(&temp_dir).is_ok());
+    }
+
+    #[test]
+    fn default_poppler_renderer_uses_fixed_executable_name() {
+        let renderer = PopplerPageRenderer::default();
+
+        assert_eq!(renderer.executable_path, PathBuf::from("pdftoppm"));
+    }
+
+    #[test]
+    fn poppler_renderer_rejects_non_pdftoppm_executable_name() {
+        let renderer = PopplerPageRenderer::with_executable_path("malicious.exe");
+
+        assert!(renderer.ensure_ready().is_err());
     }
 
     #[test]

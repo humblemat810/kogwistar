@@ -5,6 +5,8 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from kogwistar.ocr_batch_runner import (
     OCRBatchResult,
     run_ocr_batch,
@@ -194,6 +196,68 @@ def test_ocr_batch_runner_remains_provider_neutral() -> None:
 
     assert "build_gemini_ocr_page" not in batch_runner.__all__
     assert not hasattr(batch_runner, "build_gemini_ocr_page")
+
+
+@patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
+def test_run_ocr_batch_rejects_output_outside_allowed_root(mock_poppler, tmp_path) -> None:
+    allowed_root = tmp_path / "workspace"
+    allowed_root.mkdir()
+    pdf_path = tmp_path / "doc.pdf"
+    pdf_path.write_text("fake pdf")
+    outside_output = tmp_path / "outside"
+
+    with pytest.raises(RuntimeError, match="outside allowed root"):
+        run_ocr_batch(
+            pdf_path,
+            MagicMock(),
+            output_dir=outside_output,
+            allowed_output_root=allowed_root,
+        )
+
+    assert not outside_output.exists()
+
+
+@patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)
+def test_run_ocr_batch_accepts_output_inside_allowed_root(mock_poppler, tmp_path) -> None:
+    allowed_root = tmp_path / "workspace"
+    allowed_root.mkdir()
+    pdf_path = tmp_path / "doc.pdf"
+    pdf_path.write_text("fake pdf")
+    output_dir = allowed_root / "ocr"
+    mock_convert = MagicMock()
+    mock_convert.return_value = [_make_mock_image(output_dir / "page_0001.png")]
+
+    from kogwistar.engine_core.ocr_page_models import OCRClusterResponse
+
+    def empty_ocr(image_path: Path, page_number: int):
+        return OCRClusterResponse.model_construct(
+            OCR_text_clusters=[],
+            non_text_objects=[],
+            meaningful_ordering=[],
+            is_empty_page=True,
+            printed_page_number=None,
+            page_x_min=0.0,
+            page_x_max=0.0,
+            page_y_min=0.0,
+            page_y_max=0.0,
+            estimated_rotation_degrees=0.0,
+            incomplete_words_on_edge=False,
+            incomplete_text=False,
+            data_loss_likelihood=0.0,
+            scan_quality="high",
+            contains_table=False,
+        )
+
+    with patch.dict("sys.modules", {"pdf2image": _pdf2image_module(mock_convert)}):
+        result = run_ocr_batch(
+            pdf_path,
+            empty_ocr,
+            output_dir=output_dir,
+            allowed_output_root=allowed_root,
+        )
+
+    assert result.success_count == 1
+    assert output_dir.exists()
 
 
 @patch("kogwistar.ocr_batch_runner.poppler_available", return_value=True)

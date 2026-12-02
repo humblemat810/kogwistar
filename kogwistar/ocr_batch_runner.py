@@ -71,9 +71,27 @@ def run_ocr_batch(
     last_page: int | None = None,
     poppler_path: str | Path | None = None,
     skip_existing: bool = True,
+    allowed_output_root: str | Path | None = None,
 ) -> OCRBatchResult:
 # Render a PDF to page images and run ocr_page on every page.
     _require_poppler()
+
+    pdf_path = Path(pdf_path).resolve()
+    if output_dir is None:
+        output_dir = pdf_path.with_name(pdf_path.stem + "_ocr_pages")
+    output_dir = Path(output_dir).resolve()
+    if allowed_output_root is not None:
+        # The root must come from trusted application configuration. This keeps
+        # compatibility for direct callers while giving agent/LLM wrappers a
+        # deterministic filesystem boundary for model-supplied paths.
+        resolved_root = Path(allowed_output_root).resolve()
+        try:
+            output_dir.relative_to(resolved_root)
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Refusing to write OCR output outside allowed root "
+                f"'{resolved_root}': '{output_dir}'."
+            ) from exc
 
     try:
         pdf2image = import_module("pdf2image")
@@ -83,11 +101,6 @@ def run_ocr_batch(
             "to render PDF pages for OCR."
         ) from exc
     convert_from_path = getattr(pdf2image, "convert_from_path")
-
-    pdf_path = Path(pdf_path).resolve()
-    if output_dir is None:
-        output_dir = pdf_path.with_name(pdf_path.stem + "_ocr_pages")
-    output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     images = convert_from_path(

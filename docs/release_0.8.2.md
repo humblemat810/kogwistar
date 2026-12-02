@@ -6,9 +6,14 @@
   Poppler `pdftoppm` rendering, page-range selection, per-page provider
   dispatch, JSON caching, isolated render directories, and partial-failure
   aggregation.
+- Keep Poppler executable selection fixed inside the core primitive, and add
+  optional artifact-root confinement for legacy Python callers that accept
+  untrusted output paths.
 - Keep active OCR application models and runtime-backed provider execution in
   `kg-doc-parser`. The direct Gemini OCR path in legacy Python remains only
   for backward compatibility and is not a new Kogwistar core workflow.
+- Remove legacy OCR payload logging and remove a dead prompt path that could
+  accidentally promote document-derived OCR text into a system instruction.
 - Move page-index and provider-dispatch coverage out of Kogwistar core so the
   application-level contract is tested with its owning parser repository.
 
