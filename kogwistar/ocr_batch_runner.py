@@ -10,6 +10,7 @@ from __future__ import annotations
 import shutil
 import time
 from dataclasses import dataclass, field
+from importlib import import_module
 from pathlib import Path
 from typing import Protocol
 
@@ -75,12 +76,13 @@ def run_ocr_batch(
     _require_poppler()
 
     try:
-        from pdf2image import convert_from_path
+        pdf2image = import_module("pdf2image")
     except ImportError as exc:
         raise RuntimeError(
             "pdf2image is not installed; install it with 'pip install pdf2image' "
             "to render PDF pages for OCR."
         ) from exc
+    convert_from_path = getattr(pdf2image, "convert_from_path")
 
     pdf_path = Path(pdf_path).resolve()
     if output_dir is None:
