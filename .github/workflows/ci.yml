@@ -565,7 +565,7 @@ jobs:
         working-directory: rust
         env:
           PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
-        run: cargo test -p kogwistar-store-pglite --test pglite_integration --locked
+        run: cargo test -p kogwistar-store-pglite --features native --test pglite_workload --locked
 
   rust-interop-server:
     needs: changed-files
