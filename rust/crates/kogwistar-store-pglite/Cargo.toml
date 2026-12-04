@@ -1,0 +1,23 @@
+﻿[package]
+name = "kogwistar-store-pglite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+native = ["dep:tokio", "dep:tokio-postgres"]
+
+[dependencies]
+kogwistar-store = { path = "../kogwistar-store" }
+kogwistar-store-sql = { path = "../kogwistar-store-sql" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
+tokio-postgres = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-postgres.workspace = true

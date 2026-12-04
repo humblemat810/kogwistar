@@ -506,6 +506,67 @@ jobs:
           manifest-path: rust/Cargo.toml
           command: check licenses sources
 
+  pglite-browser:
+    name: PGlite browser proof (Rust wasm)
+    needs: [changed-files]
+    if: needs.changed-files.outputs.docs_only != 'true' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: scripts/pglite
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up pinned Rust toolchain with the wasm target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.1
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: v0.13.1
+
+      - name: Install PGlite dependencies
+        run: npm ci
+
+      - name: Build the kogwistar wasm module
+        run: npm run build:wasm
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+
+      - name: Verify the browser proof
+        env:
+          PLAYWRIGHT_MODULE: playwright
+        run: npm run test:browser
+
+      - name: Start PGlite for the native integration test
+        run: |
+          PGLITE_DATA_DIR="$(mktemp -d)" node server.mjs &
+          for _ in $(seq 1 60); do
+            if node -e "const net=require('net');const s=net.connect(5432,'127.0.0.1');s.on('connect',()=>{s.destroy();process.exit(0)});s.on('error',()=>process.exit(1))"; then
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Run the native PGlite integration test
+        working-directory: rust
+        env:
+          PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
+        run: cargo test -p kogwistar-store-pglite --test pglite_integration --locked
+
   rust-interop-server:
     needs: changed-files
     if: needs.changed-files.outputs.docs_only != 'true' && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.full == false)

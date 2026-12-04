@@ -1,0 +1,17 @@
+﻿{
+  "name": "kogwistar-pglite-poc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "PGlite browser proof of concept for the kogwistar core Rust WebAssembly build.",
+  "scripts": {
+    "start": "node server.mjs",
+    "build:wasm": "wasm-pack build ../../rust/crates/kogwistar-wasm-poc --target web --dev --out-dir ../../../scripts/pglite/browser/pkg",
+    "test:browser": "node browser/verify.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-pgvector": "0.1.1",
+    "@electric-sql/pglite-socket": "0.3.1"
+  }
+}

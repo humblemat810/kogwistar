@@ -10,8 +10,11 @@ members = [
     "crates/kogwistar-store-sqlite",
     "crates/kogwistar-store-graph",
     "crates/kogwistar-store-postgres",
+    "crates/kogwistar-store-sql",
     "crates/kogwistar-store-chroma",
     "crates/kogwistar-agent",
+    "crates/kogwistar-store-pglite",
+    "crates/kogwistar-wasm-poc",
 ]
 resolver = "2"
 

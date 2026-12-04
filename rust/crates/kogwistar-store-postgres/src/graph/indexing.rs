@@ -1,5 +1,7 @@
 use super::super::*;
 
+pub use kogwistar_store_sql::graph::{finite_vector, graph_scope_pairs, vector_literal};
+
 fn mutation_is_tombstoned(mutation: &GraphMutation) -> bool {
     mutation.op == "TOMBSTONE"
         || mutation
@@ -15,26 +17,6 @@ fn mutation_is_tombstoned(mutation: &GraphMutation) -> bool {
             .get("lifecycle_status")
             .and_then(Value::as_str)
             .is_some_and(|status| matches!(status, "tombstoned" | "deleted"))
-}
-
-pub(crate) fn graph_scope_pairs(
-    scope: &kogwistar_store::GraphScope,
-) -> PostgresStoreResult<Vec<(String, Value)>> {
-    require_namespace(&scope.namespace)?;
-    let mut pairs = vec![(
-        "namespace".to_owned(),
-        Value::String(scope.namespace.clone()),
-    )];
-    if let Some(workspace_id) = &scope.workspace_id {
-        pairs.push((
-            "workspace_id".to_owned(),
-            Value::String(workspace_id.clone()),
-        ));
-    }
-    if let Some(graph_space) = &scope.graph_space {
-        pairs.push(("graph_space".to_owned(), Value::String(graph_space.clone())));
-    }
-    Ok(pairs)
 }
 
 pub(crate) fn graph_metadata(
@@ -69,25 +51,6 @@ pub(crate) fn graph_scope_matches_or_legacy_default(
         && !metadata.contains_key("namespace")
         && !metadata.contains_key("workspace_id")
         && !metadata.contains_key("graph_space"))
-}
-
-pub(crate) fn finite_vector(vector: &[f32]) -> PostgresStoreResult<()> {
-    if vector.iter().all(|value| value.is_finite()) {
-        Ok(())
-    } else {
-        Err(StoreError::NonFiniteVector.into())
-    }
-}
-
-pub(crate) fn vector_literal(vector: &[f32]) -> String {
-    format!(
-        "[{}]",
-        vector
-            .iter()
-            .map(f32::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    )
 }
 
 pub(crate) fn graph_edge_endpoint_ids(
