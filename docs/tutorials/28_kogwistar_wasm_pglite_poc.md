@@ -120,6 +120,85 @@ The tests assert:
 - After `bind_database` with the harness `mockPglite`, `run_workflow_graph_workload` returns a summary with `consistent` true, `executed_by` `rust-wasm`, `nodes_loaded > 0`, `edges_loaded > 0`, `endpoints_resolve` true, `edge_evidence_accepted` true, and `missing_evidence_rejected` true.
 - `server_version` returns a non-empty version string.
 
+
+## Proof of operation
+
+Follow these steps to prove the core WASM path is working end to end, from
+browser binding to in-page PGlite, all in Rust compiled to WebAssembly.
+
+### 1. Build produces the expected artifacts
+
+From `kogwistar/rust/`:
+
+    cargo build --target wasm32-unknown-unknown -p kogwistar-wasm
+
+Proof: `kogwistar/rust/target/wasm32-unknown-unknown/debug/` contains both:
+
+- `kogwistar_wasm.js` — wasm-bindgen glue
+- `kogwistar_wasm_bg.wasm` — compiled WebAssembly module
+
+### 2. Serve and open the browser harness
+
+Serve the output directory with any local HTTP server:
+
+    python -m http.server 8000 --directory kogwistar/rust/target/wasm32-unknown-unknown/debug
+
+Open `http://localhost:8000/kogwistar-wasm/tests/browser_test.html` (adjust the
+path to where you place `browser_test.html`).
+
+### 3. Four-button proof sequence
+
+Click the buttons in order and confirm each reports `pass`:
+
+| Step | Button | What it proves |
+|---|---|---|
+| 1 | **Load WASM** | wasm-bindgen module initialises and the .wasm binary instantiates. |
+| 2 | **Bind database** | `bind_database` accepts the in-page PGlite instance; `database_bound` becomes true. |
+| 3 | **Run workload** | `run_workflow_graph_workload(`pglite_poc`)` runs the shared kogwistar SQL workload against PGlite and returns a `WorkflowGraphSummary`. |
+| 4 | **Server version** | `server_version()` issues `SELECT version()` across the wasm-bindgen boundary and returns a non-empty version string. |
+
+Expected `WorkflowGraphSummary` fields:
+
+- `executed_by` == `rust-wasm`
+- `consistent` == `true`
+- `nodes_loaded` > 0
+- `edges_loaded` > 0
+- `endpoints_resolve` == `true`
+- `edge_evidence_accepted` == `true`
+- `missing_evidence_rejected` == `true`
+
+`consistent: true` is the end-to-end proof: the workflow graph loaded, every edge endpoint resolved to a loaded node, a proposal citing visible edge evidence was accepted, and one citing an unknown id was rejected — all executed by Rust in WASM.
+
+### 4. Graph demo proof (optional)
+
+If your harness exposes `run_graph_demo`, confirm `projections_read_back` > 0 and
+`vector_matches` contains ranked pgvector cosine matches. This proves graph projection
+write → read → vector query works in WASM.
+
+### 5. Inspect with browser DevTools
+
+- **Console**: confirm `pass`/`fail` lines and no red errors.
+- **Network**: confirm `kogwistar_wasm_bg.wasm` fetched with HTTP 200.
+- **Application → Storage**: PGlite IndexedDB-backed files created in the browser origin.
+
+### 6. Run the CI gates locally
+
+    cargo fmt --all -- --check
+    cargo clippy --target wasm32-unknown-unknown -p kogwistar-wasm --all-targets -- -D warnings
+    cargo build --target wasm32-unknown-unknown -p kogwistar-wasm
+
+All three must complete with exit code 0.
+
+### What constitutes proof
+
+The core PGlite POC is proven working when all of the following hold:
+
+- The .js and .wasm artifacts build without errors.
+- All four harness buttons report `pass` in the browser.
+- `consistent` is `true` in the `WorkflowGraphSummary`.
+- `server_version()` returns a non-empty string.
+- The three CI gates pass locally.
+
 ## Python/Rust parity
 
 The WASM core path runs the **same shared SQL** as the native Rust/Postgres backend via `kogwistar-store-pglite`:
