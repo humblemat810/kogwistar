@@ -24,7 +24,7 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["net", "time", "rt"] }
+tokio = { workspace = true, features = ["net", "signal", "rt-multi-thread", "time"] }
 tower.workspace = true
 tokio-postgres.workspace = true
 url.workspace = true
@@ -43,3 +43,7 @@ path = "src/bin/kogwistar-server.rs"
 [[bin]]
 name = "kogwistar-cli"
 path = "src/bin/kogwistar-cli.rs"
+
+# The browser has no OS entropy source, so uuid needs the JavaScript one.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { workspace = true, features = ["js"] }

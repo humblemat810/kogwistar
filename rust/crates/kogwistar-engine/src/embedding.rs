@@ -4,12 +4,17 @@
 //! dimensions are kept with the semantic profile so a model switch cannot
 //! silently mix incompatible vector spaces.
 
-use reqwest::{Client, Url};
+#[cfg(not(target_arch = "wasm32"))]
+use reqwest::Client;
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+#[cfg(not(target_arch = "wasm32"))]
+use serde_json::json;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::future::Future;
 use std::pin::Pin;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 use thiserror::Error;
 
@@ -279,6 +284,7 @@ pub enum EmbeddingError {
 }
 
 #[derive(Clone)]
+#[cfg(not(target_arch = "wasm32"))]
 pub struct OllamaEmbeddingProvider {
     client: Client,
     batch_endpoint: Url,
@@ -286,6 +292,7 @@ pub struct OllamaEmbeddingProvider {
     profile: EmbeddingProfile,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OllamaEmbeddingProvider {
     pub fn new(
         profile: EmbeddingProfile,
@@ -337,6 +344,7 @@ impl OllamaEmbeddingProvider {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl EmbeddingProvider for OllamaEmbeddingProvider {
     fn profile(&self) -> &EmbeddingProfile {
         &self.profile
@@ -396,6 +404,7 @@ impl EmbeddingProvider for OllamaEmbeddingProvider {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_embedding_vector(payload: &Value, field: &str) -> Result<Vec<f64>, EmbeddingError> {
     payload
         .get(field)
@@ -414,6 +423,7 @@ fn parse_embedding_vector(payload: &Value, field: &str) -> Result<Vec<f64>, Embe
         .collect()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_embedding_vectors(payload: &Value, field: &str) -> Result<Vec<Vec<f64>>, EmbeddingError> {
     payload
         .get(field)
