@@ -14,7 +14,7 @@ members = [
     "crates/kogwistar-store-chroma",
     "crates/kogwistar-agent",
     "crates/kogwistar-store-pglite",
-    "crates/kogwistar-wasm-poc",
+    "crates/kogwistar-wasm",
 ]
 resolver = "2"
 
