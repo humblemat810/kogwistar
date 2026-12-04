@@ -5,8 +5,10 @@
 //! backend and the PGlite backend therefore execute the same statements and
 //! cannot drift apart in semantics.
 
+pub mod events;
 pub mod graph;
 pub mod graph_schema;
+pub mod projections;
 pub mod schema;
 pub mod tables;
 

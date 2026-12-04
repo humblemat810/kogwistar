@@ -21,6 +21,7 @@ use kogwistar_store_sql::{GraphTableNames, qualified};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
+pub mod store;
 pub mod transport;
 pub mod workflow_graph;
 pub mod workload;

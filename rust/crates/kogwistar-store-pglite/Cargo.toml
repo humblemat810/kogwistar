@@ -19,5 +19,6 @@ tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thr
 tokio-postgres = { workspace = true, optional = true }
 
 [dev-dependencies]
+kogwistar-store-postgres = { path = "../kogwistar-store-postgres" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-postgres.workspace = true
