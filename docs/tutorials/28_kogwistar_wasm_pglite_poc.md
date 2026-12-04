@@ -28,8 +28,17 @@ From `kogwistar/rust/`:
 
 Output lands in `kogwistar/rust/target/wasm32-unknown-unknown/debug/`:
 
+- `kogwistar_wasm.wasm` — raw compiled WebAssembly module
+
+Generate the JS glue and split wasm with the wasm-bindgen CLI (install once:
+cargo install wasm-bindgen-cli --version ^0.2):
+
+    wasm-bindgen kogwistar/rust/target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm --out-dir kogwistar/rust/target/wasm32-unknown-unknown/debug --target web
+
+Output lands in `kogwistar/rust/target/wasm32-unknown-unknown/debug/`:
+
 - `kogwistar_wasm.js` — wasm-bindgen glue
-- `kogwistar_wasm_bg.wasm` — compiled WebAssembly module
+- `kogwistar_wasm_bg.wasm` — compiled WebAssembly module (split by wasm-bindgen)
 
 ## CI gates
 
@@ -132,10 +141,16 @@ From `kogwistar/rust/`:
 
     cargo build --target wasm32-unknown-unknown -p kogwistar-wasm
 
+This produces `kogwistar_wasm.wasm` (raw module). Generate the JS glue
+and split wasm with the wasm-bindgen CLI (install once:
+cargo install wasm-bindgen-cli --version ^0.2):
+
+    wasm-bindgen kogwistar/rust/target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm --out-dir kogwistar/rust/target/wasm32-unknown-unknown/debug --target web
+
 Proof: `kogwistar/rust/target/wasm32-unknown-unknown/debug/` contains both:
 
 - `kogwistar_wasm.js` — wasm-bindgen glue
-- `kogwistar_wasm_bg.wasm` — compiled WebAssembly module
+- `kogwistar_wasm_bg.wasm` — compiled WebAssembly module (split by wasm-bindgen)
 
 ### 2. Serve and open the browser harness
 
