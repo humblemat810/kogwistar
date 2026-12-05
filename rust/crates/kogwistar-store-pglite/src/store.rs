@@ -9,6 +9,9 @@
 //! [`PgliteTransport`], which is the native socket transport or the browser
 //! wasm-bindgen transport.
 
+use std::future::Future;
+use std::pin::Pin;
+
 use kogwistar_store::{
     AppendedEvent, EntityEvent, EventReadStore, EventWriteStore, GraphProjectionWriteStore,
     GraphRecord, GraphScope, NamedProjection, NamedProjectionWrite, NewEntityEvent,
@@ -49,6 +52,11 @@ impl<T: PgliteTransport> PgliteStore<T> {
         &self.tables
     }
 
+    /// The transport this store runs its statements on.
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
     /// Create the shared kogwistar schema and the graph projection schema.
     pub async fn ensure_schema(&self, embedding_dim: usize) -> StoreResult<()> {
         let sql = crate::ensure_graph_schema_sql(&self.tables.schema, embedding_dim, false)
@@ -87,6 +95,42 @@ impl<T: PgliteTransport> PgliteStore<T> {
     async fn exec(&self, sql: &str, params: &[Value]) -> StoreResult<u64> {
         self.rows(sql, params).await?;
         Ok(0)
+    }
+
+    /// Run a group of statements inside one transaction.
+    ///
+    /// The group commits as a unit, or it leaves no partial write behind. This
+    /// is the PGlite equivalent of the Postgres transaction boundary, so the
+    /// same workload can assert atomicity over the socket transport and in the
+    /// browser. A failing group is rolled back and the original error is
+    /// returned.
+    pub async fn in_transaction<R, F>(&self, operation: F) -> StoreResult<R>
+    where
+        F: for<'a> FnOnce(&'a Self) -> Pin<Box<dyn Future<Output = StoreResult<R>> + 'a>>,
+    {
+        self.transport
+            .exec("BEGIN")
+            .await
+            .map_err(|error| StoreError::Backend {
+                backend: "pglite".to_owned(),
+                message: format!("the transaction could not start: {error}"),
+            })?;
+        match operation(self).await {
+            Ok(value) => {
+                self.transport
+                    .exec("COMMIT")
+                    .await
+                    .map_err(|error| StoreError::Backend {
+                        backend: "pglite".to_owned(),
+                        message: format!("the transaction could not commit: {error}"),
+                    })?;
+                Ok(value)
+            }
+            Err(error) => {
+                let _ = self.transport.exec("ROLLBACK").await;
+                Err(error)
+            }
+        }
     }
 }
 

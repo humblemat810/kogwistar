@@ -556,6 +556,11 @@ jobs:
           PLAYWRIGHT_MODULE: playwright
         run: npm run test:browser
 
+      - name: Verify the end-to-end browser proof
+        env:
+          PLAYWRIGHT_MODULE: playwright
+        run: node browser/proof_e2e.mjs
+
       - name: Start PGlite for the native integration test
         run: |
           PGLITE_DATA_DIR="$(mktemp -d)" node server.mjs &

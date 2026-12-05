@@ -17,7 +17,26 @@ pub struct PgliteTcpTransport {
 
 impl PgliteTcpTransport {
     /// Connect to a PGlite socket server.
+    ///
+    /// The connection is retried, because a server that is still recovering
+    /// after an abrupt termination closes a client connection that arrives
+    /// before it finished the recovery.
     pub async fn connect(dsn: &str) -> Result<Self, PgliteSqlError> {
+        let mut last_error = None;
+        for _ in 0..3 {
+            match Self::connect_once(dsn).await {
+                Ok(store) => return Ok(store),
+                Err(error) => {
+                    last_error = Some(error);
+                    tokio::task::yield_now().await;
+                }
+            }
+        }
+        Err(last_error
+            .unwrap_or_else(|| PgliteSqlError::Contract("the connection failed".to_owned())))
+    }
+
+    async fn connect_once(dsn: &str) -> Result<Self, PgliteSqlError> {
         let (client, connection) = tokio_postgres::connect(dsn, NoTls)
             .await
             .map_err(|error| PgliteSqlError::Contract(error.to_string()))?;

@@ -22,7 +22,11 @@ use wasm_bindgen::prelude::*;
 
 pub mod transport;
 
+pub mod proof;
+
 use transport::PgliteWasmTransport;
+
+pub use proof::{commit_revision_and_event, inspect_graph, read_graph_with_acl, search_vectors};
 
 /// Bind the in-page PGlite instance used by every subsequent call.
 #[wasm_bindgen]
