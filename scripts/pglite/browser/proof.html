@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kogwistar core wasm + PGlite end-to-end proof</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 2rem; }
+pre { background: #f4f4f4; padding: 1rem; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>kogwistar core wasm + PGlite end-to-end proof</h1>
+<p>
+The Rust core runs in the browser against a persistent PGlite database. The
+page only creates the database and hands it to the Rust module.
+</p>
+<pre id="out">running...</pre>
+<script type="module">
+import { PGlite } from "/vendor/pglite/index.js";
+
+const wasm = await import("./pkg/kogwistar_wasm.js");
+await wasm.default("./pkg/kogwistar_wasm_bg.wasm");
+
+// The database is persistent, so the proof can reload the page and observe
+// what the Rust code committed before the reload.
+const db = new PGlite("idb://kogwistar-pglite-proof");
+wasm.bind_database(db);
+
+const SCOPE = {
+  schema: "pglite_proof",
+  namespace: "pglite-workflow-graph",
+  workspace_id: null,
+  graph_space: null,
+};
+const READER = { principal_id: "proof-reader", groups: [], security_scope: null };
+const STRANGER = { principal_id: "stranger", groups: [], security_scope: null };
+
+async function commit(id, metadata, embedding, op) {
+  const payload = await wasm.commit_revision_and_event(
+    JSON.stringify(SCOPE),
+    JSON.stringify({
+      id,
+      document: JSON.stringify({ label: id }),
+      metadata: { namespace: SCOPE.namespace, entity_revision: 2, lifecycle_status: "active", ...metadata },
+      embedding,
+    }),
+    JSON.stringify({
+      event_id: `wasm-proof-event-${Date.now()}-${id}`,
+      entity_kind: "node",
+      entity_id: id,
+      op,
+      payload: { label: id },
+    }),
+  );
+  return JSON.parse(payload);
+}
+
+async function run(options = {}) {
+  const results = {};
+
+  // 1. The existing Rust workflow loads the existing graph fixture and checks
+  //    that the graph is internally consistent. The workflow appends events
+  //    with deterministic identifiers, so it is not re-runnable against the same
+  //    schema; the reload check therefore asks for the reads only.
+  if (!options.skipWorkflow) {
+    results.workflow = await wasm.run_workflow_graph_workload("pglite_proof");
+  }
+
+  // 2. Inspect the raw records, with their provenance and lifecycle metadata.
+  results.inspection = JSON.parse(await wasm.inspect_graph(JSON.stringify(SCOPE)));
+
+  // 3. Grant one reader access with the shared ACL record shape. The record is
+  //    private and owned by the reader, so the stranger still sees nothing.
+  results.grant = await commit(
+    "wasm-proof-acl",
+    {
+      entity_type: "acl_record",
+      acl_truth_graph: "",
+      acl_target_grain: "node",
+      acl_target_entity_id: "start",
+      acl_version: 1,
+      acl_mode: "private",
+      owner_id: READER.principal_id,
+    },
+    null,
+    "ADD",
+  );
+
+  // 4. Read the graph through the shared ACL filter.
+  results.authorized = JSON.parse(
+    await wasm.read_graph_with_acl(JSON.stringify(SCOPE), JSON.stringify(READER)),
+  );
+  results.unauthorized = JSON.parse(
+    await wasm.read_graph_with_acl(JSON.stringify(SCOPE), JSON.stringify(STRANGER)),
+  );
+
+  // 5. Commit a revision with an embedding and its event inside one
+  //    transaction, then read it back.
+  results.commit = await commit(
+    "wasm-proof-revision",
+    { provenance: { source_document_id: "proof-document", source_uri: "urn:proof" } },
+    [1, 0, 0],
+    "REPLACE",
+  );
+  results.after_commit = JSON.parse(await wasm.inspect_graph(JSON.stringify(SCOPE)));
+
+  // 6. Run the shared vector query over the stored projections.
+  results.vectors = JSON.parse(await wasm.search_vectors(JSON.stringify(SCOPE), 5));
+
+  window.__PROOF_RESULT__ = results;
+  document.getElementById("out").textContent = JSON.stringify(results, null, 2);
+  return results;
+}
+
+window.__PROOF_READY__ = true;
+window.__PROOF_RUN__ = run;
+</script>
+</body>
+</html>
