@@ -6,7 +6,6 @@
 #   .\test-wasm-poc.ps1
 
 param(
-    [switch]$SkipBuild,
     [switch]$NoBrowser
 )
 
@@ -27,23 +26,34 @@ function Install-WasmBindgenCli {
 # Core layer only (wasm-bindgen 0.2.126 per Cargo.lock)
 Install-WasmBindgenCli -Version "0.2.126"
 
-if (-not $SkipBuild) {
+$wasm = "target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm"
+$js   = "target/wasm32-unknown-unknown/debug/kogwistar_wasm.js"
+$bg   = "target/wasm32-unknown-unknown/debug/kogwistar_wasm_bg.wasm"
+
+$artifactsExist = (Test-Path $wasm) -and (Test-Path $js) -and (Test-Path $bg)
+
+if ($artifactsExist) {
+    Write-Host "`n=== WASM artifacts already exist, skipping build ===" -ForegroundColor Green
+    Write-Host "Found: $wasm, $js, $bg" -ForegroundColor Gray
+} else {
     Write-Host "`n--- Building kogwistar-wasm ---" -ForegroundColor Green
     cargo build --target wasm32-unknown-unknown -p kogwistar-wasm
     if ($LASTEXITCODE -ne 0) { Write-Error "Core cargo build failed" }
 
-    wasm-bindgen "target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm" --out-dir "target/wasm32-unknown-unknown/debug" --target web
+    wasm-bindgen $wasm --out-dir "target/wasm32-unknown-unknown/debug" --target web
     if ($LASTEXITCODE -ne 0) { Write-Error "Core wasm-bindgen failed" }
 
-    # Copy artifacts next to browser_test.html so relative imports resolve
-    $dest = "$RepoRoot/rust/crates/kogwistar-wasm/tests"
-    Copy-Item "target/wasm32-unknown-unknown/debug/kogwistar_wasm.js" -Destination $dest -Force
-    Copy-Item "target/wasm32-unknown-unknown/debug/kogwistar_wasm_bg.wasm" -Destination $dest -Force
-
-    Write-Host "`nCore artifacts copied to $dest" -ForegroundColor Green
-} else {
-    Write-Host "Skipping build (using existing artifacts)" -ForegroundColor Yellow
+    if (-not (Test-Path $js) -or -not (Test-Path $bg)) {
+        Write-Error "wasm-bindgen did not produce expected artifacts"
+    }
 }
+
+# Copy artifacts next to browser_test.html so relative imports resolve
+$dest = "$RepoRoot/rust/crates/kogwistar-wasm/tests"
+Copy-Item $js -Destination $dest -Force
+Copy-Item $bg -Destination $dest -Force
+
+Write-Host "`nCore artifacts copied to $dest" -ForegroundColor Green
 
 # ---- Start server ----
 $testsDir = "$RepoRoot/rust/crates/kogwistar-wasm/tests"
