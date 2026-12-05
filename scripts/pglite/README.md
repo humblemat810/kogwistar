@@ -13,10 +13,14 @@ read-back, the vector query and the proposal grounding are all produced by Rust.
 | Layer | Crate | Where it runs |
 |---|---|---|
 | Postgres engine | PGlite 0.6.1 — Postgres 19.0 on `wasm32-unknown-emscripten` | in the browser |
-| pgvector | `@electric-sql/pglite-pgvector` 0.1.1 | the same WASM database |
 | Kogwistar SQL contract | `kogwistar-store-sql` | shared by every backend |
 | Kogwistar PGlite store | `kogwistar-store-pglite` | native-safe, no `wasm-bindgen` |
-| Browser transport | `kogwistar-wasm-poc` | the browser, via `wasm-bindgen` |
+| Browser transport | `kogwistar-wasm` | the browser, via `wasm-bindgen` |
+
+The schema is **pgvector optional**: Postgres keeps `CREATE EXTENSION vector`
+and `embedding vector(n) NULL`, while PGlite creates `embedding TEXT NULL`
+because PGlite does not ship the extension. The PGlite vector query degrades
+to an id-ordered result with a zero distance.
 
 ## Why the SQL cannot drift
 
@@ -45,15 +49,56 @@ graph is internally consistent:
 - a proposal citing an unknown identifier is rejected.
 
 `run_graph_demo` additionally writes a node projection with an embedding, reads
-it back, and runs the pgvector cosine similarity query. Running it twice
+it back, and runs the vector query. Running it twice
 exercises the scoped identity conflict/update path.
 
 ## Build and run
 
+### Interactive TUI
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File rust/test-wasm-poc-tui.ps1
+```
+
+The TUI lives in the core repository and never references a downstream
+application. It shows the artifact status first (`built`, `served`, `stale`)
+and offers:
+
+| Option | Action |
+| ------ | ------ |
+| 1 | Build, reusing the current artifacts when they are up to date |
+| 2 | Force a rebuild |
+| 3 | Copy the build artifacts next to `browser_test.html` |
+| 4 | Start the HTTP server on port 8000 |
+| 5 | Open the proof page in the default browser |
+| 6 | Full pipeline: build, serve, open |
+| 0 | Exit |
+
+### One-shot script
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File rust/test-wasm-poc.ps1
+```
+
+| Parameter | Effect |
+| --------- | ------ |
+| `-SkipBuild` | Never build. Reuse whatever artifacts are present and warn if they are missing. |
+| `-ForceBuild` | Rebuild even when the artifacts are current. |
+| `-NoBrowser` | Do not open a browser tab. |
+| `-NoServe` | Build and copy only. |
+| `-Port` | Port for the proof page (default 8000). |
+
+A build runs only when it is needed: the artifact is missing, or a watched
+source file is newer than the artifact. The wasm-bindgen CLI is installed per
+version under `rust/.tools/`, so the pinned version never replaces another
+crate's version.
+
+### Node tooling
+
 ```bash
 cd scripts/pglite
 npm install
-npm run build:wasm       # cargo + wasm-pack -> browser/pkg
+npm run build:wasm       # cargo + the pinned wasm-bindgen CLI -> browser/pkg
 npm run test:browser     # playwright: the end-to-end browser proof
 ```
 
@@ -79,7 +124,7 @@ database:
 | `the loaded edge can ground a proposal as evidence` | node-only grounding |
 | `a proposal citing unknown evidence is rejected` | an accept-anything validator |
 | `the scoped identity conflict/update path works` | a happy-path-only claim |
-| `pgvector similarity query returned ranked matches` | a fake similarity result |
+| `graph vector query returned the stored projection` | a fake similarity result |
 | **negative control: blocking the kogwistar wasm stops the Rust path** | a silent JavaScript fallback |
 | **negative control: failure happened while loading the kogwistar wasm** | an unrelated failure being counted as the control |
 | **negative control: blocking the PGlite wasm stops the page** | a page that never really used the WASM database |
@@ -124,7 +169,7 @@ scripts/pglite/
 ├── browser/
 │   ├── index.html        in-page PGlite + the kogwistar wasm module
 │   ├── verify.mjs        Playwright verifier with the negative controls
-│   └── pkg/              wasm-pack output (build artifact)
+│   └── pkg/              wasm-bindgen output (build artifact)
 └── .gitignore
 ```
 
@@ -133,5 +178,8 @@ Rust side:
 ```
 rust/crates/kogwistar-store-sql/       the shared SQL contract
 rust/crates/kogwistar-store-pglite/    PGlite store, workload, native transport
-rust/crates/kogwistar-wasm-poc/        wasm-bindgen transport for the browser
+rust/crates/kogwistar-wasm/             wasm-bindgen transport for the browser
+rust/wasm-tools.ps1                     shared build and serve helpers
+rust/test-wasm-poc.ps1                  one-shot build and serve script
+rust/test-wasm-poc-tui.ps1              interactive TUI
 ```

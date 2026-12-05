@@ -107,6 +107,31 @@ directory across runs to benefit from incremental compilation. Do not routinely
 run `cargo clean` before each build; it discards useful caches and makes the
 next build slower.
 
+## Browser Proof Build (WASM + PGlite)
+
+The `kogwistar-wasm` crate runs the core graph store in a browser against an
+in-page PGlite database. The build and the proof have their own scripts, so
+the wasm target and its tools never mix with the native workspace build:
+
+```powershell
+# interactive TUI: build, copy, serve on port 8000, open the proof page
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test-wasm-poc-tui.ps1
+
+# one-shot: build, copy, serve, open
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test-wasm-poc.ps1
+```
+
+`rust/test-wasm-poc.ps1` reuses an artifact when it is already current and
+only rebuilds when a watched source file is newer. `-SkipBuild` suppresses the
+build and warns instead of failing, `-ForceBuild` rebuilds even when nothing
+changed, and every path is derived from the script location, so the scripts
+behave the same from any working directory. The wasm-bindgen CLI is installed
+under `.tools/` per version, so the pinned version never replaces another
+crate's version.
+
+The proof itself is described in `docs/wasm_pglite_poc.md` and
+`scripts/pglite/README.md`.
+
 ## Reduce Disk Use Safely
 
 First identify which profile or target directory is large. Then choose the
