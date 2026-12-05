@@ -100,3 +100,69 @@ it is enabled.
 
 The schema tests cover both variants and assert that every relation the
 workload reads exists, including `gke_edge_endpoints`.
+
+## End-to-end browser proof
+
+`scripts/pglite/browser/proof_e2e.mjs` drives the real Rust module in a real
+browser against a real PGlite database. The page only creates the database and
+hands it to the Rust module.
+
+```bash
+cd scripts/pglite
+npm ci
+npm run build:wasm                 # cargo + the pinned wasm-bindgen CLI
+node browser/proof_e2e.mjs         # browser execution
+```
+
+The proof runs, in this order:
+
+1. the existing Rust workflow loads the existing graph fixture
+   (`contracts/golden/workflow-design-graph-http-v1.json`) and checks that the
+   graph is internally consistent,
+2. the raw records are inspected for their provenance and lifecycle metadata,
+3. one reader receives a private ACL grant and the shared ACL filter decides
+   what that reader and an unauthorized principal can see,
+4. a revision with an embedding and its event are committed inside one
+   transaction,
+5. the shared vector query returns the stored projections,
+6. the page is reloaded and the committed revision is still there.
+
+Every step calls the existing core functions: the shared SQL statements, the
+shared record decoding, the shared ACL filter and the shared vector query. The
+proof adds no graph logic of its own.
+
+The native side runs the same durable statements over the socket transport:
+
+```bash
+cd rust
+cargo test -p kogwistar-store-pglite --features native --test pglite_workload
+cargo test -p kogwistar-store-pglite --features native --test pglite_durability
+```
+
+The durability matrix separates the two layers that are often confused:
+
+| Case | Layer | Assertion |
+| --- | --- | --- |
+| committed group | PostgreSQL transaction atomicity | the node, the event and the embedding commit together |
+| rolled back group | PostgreSQL transaction atomicity | no partial write and no advanced sequence |
+| reload | browser storage durability | the committed group survives a restart |
+| abrupt termination | browser storage durability | the committed group survives an unclean stop |
+
+## Limitations
+
+- **The workflow workload is not re-runnable against the same schema.** It
+  appends events with deterministic identifiers, so a second run in the same
+  schema violates the event id constraint. The reload check therefore runs the
+  reads and the commit only.
+- **The PGlite socket server is single connection.** Several WebAssembly
+  Postgres instances at the same time exhaust the runner, so the durability
+  matrix runs its cases in order.
+- **A server that is still recovering from an abrupt termination closes a
+  client connection that arrives too early.** The transport retries the
+  connection and the test waits for a real query, not for a socket.
+- **Without pgvector the vector query is an id ordered result with a zero
+  distance.** The browser proof uses the pgvector free schema, so the vector
+  check proves the ordering and the storage, not a cosine similarity.
+- **A browser has no gRPC.** An OTLP collector has to accept OTLP over HTTP and
+  has to allow the origin, and the content security policy has to allow the
+  collector.
