@@ -131,16 +131,15 @@ fn schema(label: &str) -> String {
 }
 
 #[tokio::test]
+#[ignore = "requires KOGWISTAR_TEST_PG_DSN and PGLITE_DSN"]
 async fn pglite_and_postgres_agree_on_the_store_contract() -> Result<(), Box<dyn std::error::Error>>
 {
-    let Ok(postgres_dsn) = std::env::var("KOGWISTAR_TEST_PG_DSN") else {
-        eprintln!("environment-blocked: KOGWISTAR_TEST_PG_DSN is not set; this case did not run");
-        return Ok(());
-    };
-    let Ok(pglite_dsn) = std::env::var("PGLITE_DSN") else {
-        eprintln!("environment-blocked: PGLITE_DSN is not set; this case did not run");
-        return Ok(());
-    };
+    // The test is opt-in: when it is selected explicitly it has to fail
+    // without its databases, instead of reporting a green no-op.
+    let postgres_dsn = std::env::var("KOGWISTAR_TEST_PG_DSN")
+        .expect("set KOGWISTAR_TEST_PG_DSN for the PGlite and Postgres parity test");
+    let pglite_dsn = std::env::var("PGLITE_DSN")
+        .expect("set PGLITE_DSN for the PGlite and Postgres parity test");
 
     let postgres_schema = schema("postgres");
     let pglite_schema = schema("pglite");
