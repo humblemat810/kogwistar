@@ -546,32 +546,32 @@ impl<T: PgliteTransport> GraphProjectionWriteStore for PgliteStore<T> {
                 message: "embedding promotion requires a non-empty vector".to_owned(),
             });
         }
+        // The shared statement builder carries the pgvector flag. This store
+        // creates a pgvector-free schema, so the write must not cast to
+        // `vector`: the in-page browser PGlite has no pgvector extension and
+        // the cast would fail with `type "vector" does not exist`. The stored
+        // bytes are the same vector literal text either way.
         let mut metadata = record.metadata.clone();
         metadata
             .entry("namespace".to_owned())
             .or_insert_with(|| Value::String(namespace.to_owned()));
-        let metadata_json =
-            serde_json::to_string(&metadata).map_err(|error| StoreError::Backend {
-                backend: "pglite".to_owned(),
-                message: format!("graph metadata is not serializable: {error}"),
-            })?;
-        let relation = crate::graph_table(&self.tables.schema, table)?;
-        let embedding_text = kogwistar_store_sql::graph::vector_literal(embedding);
-        self.exec(
-            &format!(
-                "INSERT INTO {relation}(id, document, metadata, embedding) VALUES ($1, $2, $3::TEXT::JSONB, $4::TEXT::vector) ON CONFLICT (id, (COALESCE(metadata->>'namespace', 'default')), (COALESCE(metadata->>'workspace_id', '')), (COALESCE(metadata->>'graph_space', ''))) DO UPDATE SET document = EXCLUDED.document, metadata = EXCLUDED.metadata, embedding = EXCLUDED.embedding, updated_at = NOW()"
-            ),
-            &[
-                Value::String(record.id),
-                match &record.document {
-                    Some(document) => Value::String(document.clone()),
-                    None => Value::Null,
-                },
-                Value::String(metadata_json),
-                Value::String(embedding_text),
-            ],
+        let statement = crate::upsert_graph_projection_statement(
+            &self.tables.schema,
+            table,
+            &GraphRecord {
+                id: record.id.clone(),
+                document: record.document.clone(),
+                metadata,
+                embedding: Some(embedding.clone()),
+            },
+            embedding.len(),
+            false,
         )
-        .await?;
+        .map_err(|error| StoreError::Backend {
+            backend: "pglite".to_owned(),
+            message: error.to_string(),
+        })?;
+        self.exec(&statement.sql, &statement.params).await?;
         Ok(())
     }
 
@@ -595,22 +595,17 @@ impl<T: PgliteTransport> GraphProjectionWriteStore for PgliteStore<T> {
             }
         };
         let relation = crate::graph_table(&self.tables.schema, table)?;
-        let scope = GraphScope {
-            namespace: namespace.to_owned(),
-            workspace_id: None,
-            graph_space: None,
-        };
+        // The upsert writes the record's own scope, so the delete has to match
+        // that scope. Selecting by id and namespace first finds the row and
+        // recovers the scope it was written with.
         let row = self
             .row(
                 &format!(
-                    "SELECT metadata::TEXT FROM {relation} WHERE id = $1 AND {}",
-                    graph_scope_identity_predicate(2)
+                    "SELECT metadata::TEXT FROM {relation} WHERE id = $1 AND COALESCE(metadata->>'namespace', 'default') = $2"
                 ),
                 &[
                     Value::String(id.to_owned()),
-                    Value::String(scope.namespace.clone()),
-                    Value::String(scope.workspace_id.clone().unwrap_or_default()),
-                    Value::String(scope.graph_space.clone().unwrap_or_default()),
+                    Value::String(namespace.to_owned()),
                 ],
             )
             .await?;
@@ -625,6 +620,17 @@ impl<T: PgliteTransport> GraphProjectionWriteStore for PgliteStore<T> {
         if !canonical_tombstone_present(&metadata) {
             return Ok(false);
         }
+        let scope = GraphScope {
+            namespace: namespace.to_owned(),
+            workspace_id: metadata
+                .get("workspace_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            graph_space: metadata
+                .get("graph_space")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        };
         self.exec(
             &format!(
                 "DELETE FROM {relation} WHERE id = $1 AND {}",

@@ -656,6 +656,43 @@ mod tests {
     }
 
     #[test]
+    fn the_pglite_free_statement_has_no_pgvector_cast() {
+        let record = GraphRecord {
+            id: "node-a".to_owned(),
+            document: Some("{}".to_owned()),
+            metadata: graph_metadata(&scope()),
+            embedding: Some(vec![1.0, 0.0, 0.0]),
+        };
+        let statement =
+            upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3, false)
+                .expect("statement");
+        assert!(
+            !statement.sql.contains("::vector"),
+            "the pgvector-free statement must not cast to vector: {}",
+            statement.sql
+        );
+        assert_eq!(statement.params[3], Value::String("[1,0,0]".to_owned()));
+    }
+
+    #[test]
+    fn the_pgvector_statement_keeps_its_cast() {
+        let record = GraphRecord {
+            id: "node-a".to_owned(),
+            document: Some("{}".to_owned()),
+            metadata: graph_metadata(&scope()),
+            embedding: Some(vec![1.0, 0.0, 0.0]),
+        };
+        let statement =
+            upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3, true)
+                .expect("statement");
+        assert!(
+            statement.sql.contains("$4::TEXT::vector"),
+            "the pgvector statement keeps its cast: {}",
+            statement.sql
+        );
+    }
+
+    #[test]
     fn vector_query_pgvector_off_degrades_to_id_order() {
         let query = GraphProjectionVectorQuery {
             scope: scope(),
