@@ -1,99 +1,95 @@
 # test-wasm-poc.ps1
-# End-to-end automation for kogwistar-wasm (core layer) WASM PGlite POC
-# Self-contained: runs from kogwistar/rust/
 #
-# Run from: C:\Users\chanh\Documents\kogwistar-llm-wiki\kogwistar\rust
-#   .\test-wasm-poc.ps1          # auto-skip if artifacts exist, otherwise build
-#   .\test-wasm-poc.ps1 -SkipBuild  # force skip build even if artifacts missing
-#   .\test-wasm-poc.ps1 -NoBrowser  # don't open browser tab
+# End-to-end automation for the kogwistar-wasm (core layer) WASM PGlite POC.
+#
+# This script is self-contained inside the kogwistar core repository: it never
+# references the downstream kogwistar-llm-wiki checkout.
+#
+# Run from anywhere:
+#   pwsh -File kogwistar/rust/test-wasm-poc.ps1
+#
+# Parameters:
+#   -SkipBuild   never build; reuse the artifacts that are already present
+#   -ForceBuild  rebuild even when the artifacts are current
+#   -NoBrowser   do not open a browser tab
+#   -NoServe     build and copy only, do not start the HTTP server
+#   -Port        HTTP port for the browser proof page (default 8000)
 
 param(
     [switch]$SkipBuild,
-    [switch]$NoBrowser
+    [switch]$ForceBuild,
+    [switch]$NoBrowser,
+    [switch]$NoServe,
+    [int]$Port = 8000
 )
 
 $ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path ".."
+$RustRoot = $PSScriptRoot
+$RepoRoot = Split-Path $RustRoot -Parent
+. (Join-Path $RustRoot "wasm-tools.ps1")
+
+$Package = "kogwistar-wasm"
+$ArtifactName = "kogwistar_wasm"
+$BindgenVersion = "0.2.126"
+$CrateDir = Join-Path $RustRoot "crates\kogwistar-wasm"
+$ServeDir = Join-Path $CrateDir "tests"
+$ToolRoot = Get-WasmToolRoot -Root $RustRoot
+$BuildDir = Join-Path $RustRoot "target\wasm32-unknown-unknown\debug"
+
+$WatchPaths = @(
+    (Join-Path $CrateDir "src"),
+    (Join-Path $CrateDir "Cargo.toml"),
+    (Join-Path $RustRoot "crates\kogwistar-store\src"),
+    (Join-Path $RustRoot "crates\kogwistar-store-pglite\src"),
+    (Join-Path $RustRoot "crates\kogwistar-store-sql\src"),
+    (Join-Path $RustRoot "Cargo.toml"),
+    (Join-Path $RustRoot "Cargo.lock")
+)
 
 Write-Host "=== kogwistar-wasm (core layer) WASM PGlite POC ===" -ForegroundColor Cyan
 
-function Install-WasmBindgenCli {
-    param([string]$Version)
-    Write-Host "`nInstalling wasm-bindgen-cli $Version..." -ForegroundColor Yellow
-    cargo install -f wasm-bindgen-cli --version $Version
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to install wasm-bindgen-cli $Version"
-    }
-}
-
-# Core layer only (wasm-bindgen 0.2.126 per Cargo.lock)
-Install-WasmBindgenCli -Version "0.2.126"
-
-$wasm = "target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm"
-$js   = "target/wasm32-unknown-unknown/debug/kogwistar_wasm.js"
-$bg   = "target/wasm32-unknown-unknown/debug/kogwistar_wasm_bg.wasm"
-
-$artifactsExist = (Test-Path $wasm) -and (Test-Path $js) -and (Test-Path $bg)
+$state = Get-WasmArtifactState -ArtifactName $ArtifactName -BuildDir $BuildDir -ServeDir $ServeDir
+$stale = Test-WasmArtifactStale -State $state -WatchPaths $WatchPaths
 
 if ($SkipBuild) {
-    Write-Host "`n=== -SkipBuild passed: skipping build ===" -ForegroundColor Yellow
-    if (-not $artifactsExist) {
-        Write-Error "Artifacts not found but -SkipBuild was passed. Run without -SkipBuild to build first."
-    }
-    Write-Host "Found existing artifacts: $wasm, $js, $bg" -ForegroundColor Gray
-} elseif ($artifactsExist) {
-    Write-Host "`n=== WASM artifacts already exist, auto-skipping build ===" -ForegroundColor Green
-    Write-Host "Found: $wasm, $js, $bg" -ForegroundColor Gray
-} else {
-    Write-Host "`n--- Building kogwistar-wasm ---" -ForegroundColor Green
-    cargo build --target wasm32-unknown-unknown -p kogwistar-wasm
-    if ($LASTEXITCODE -ne 0) { Write-Error "Core cargo build failed" }
-
-    wasm-bindgen $wasm --out-dir "target/wasm32-unknown-unknown/debug" --target web
-    if ($LASTEXITCODE -ne 0) { Write-Error "Core wasm-bindgen failed" }
-
-    if (-not (Test-Path $js) -or -not (Test-Path $bg)) {
-        Write-Error "wasm-bindgen did not produce expected artifacts"
+    Write-Host "`n[skip-build] build suppressed by -SkipBuild" -ForegroundColor Yellow
+    if (-not ($state.BuildReady -or $state.ServeReady)) {
+        Write-Host "  [warn] no artifacts found; run without -SkipBuild to build them" -ForegroundColor Yellow
     }
 }
+else {
+    $state = Build-WasmCrate -Workspace $RustRoot -Package $Package -ArtifactName $ArtifactName `
+        -BindgenVersion $BindgenVersion -ToolRoot $ToolRoot -ServeDir $ServeDir `
+        -WatchPaths $WatchPaths -ForceBuild:$ForceBuild
+}
 
-# Copy artifacts next to browser_test.html so relative imports resolve
-$dest = "$RepoRoot/rust/crates/kogwistar-wasm/tests"
-Copy-Item $js -Destination $dest -Force
-Copy-Item $bg -Destination $dest -Force
+if ($state.ServeReady) {
+    Write-Host "  [ok] browser artifacts ready in $ServeDir" -ForegroundColor Green
+}
+else {
+    Write-Host "  [warn] browser artifacts missing in $ServeDir" -ForegroundColor Yellow
+}
 
-Write-Host "`nCore artifacts copied to $dest" -ForegroundColor Green
+if ($NoServe) {
+    Write-Host "`nBuild and copy only; server not started." -ForegroundColor Gray
+    return
+}
 
-# ---- Start server ----
-$testsDir = "$RepoRoot/rust/crates/kogwistar-wasm/tests"
-
-Write-Host "`n--- Starting HTTP server ---" -ForegroundColor Green
-Write-Host "Serve $testsDir on port 8000" -ForegroundColor Yellow
-
-$proc = Start-Process python -ArgumentList "-m", "http.server", "8000", "--directory", $testsDir -PassThru -WindowStyle Hidden
-Start-Sleep -Seconds 2
-
+$server = Start-WasmHttpServer -Directory $ServeDir -Port $Port
 Write-Host "`n=== SERVER RUNNING ===" -ForegroundColor Cyan
-Write-Host "Core PGlite POC: http://localhost:8000/browser_test.html" -ForegroundColor Green
-Write-Host "" -ForegroundColor Gray
-Write-Host "Proof sequence (click in order):" -ForegroundColor Yellow
-Write-Host "  1. Load WASM" -ForegroundColor Yellow
-Write-Host "  2. Bind database" -ForegroundColor Yellow
-Write-Host "  3. Run workload" -ForegroundColor Yellow
-Write-Host "  4. Server version" -ForegroundColor Yellow
-Write-Host "All four buttons must report `pass`." -ForegroundColor Yellow
+Write-Host "Core PGlite POC: http://localhost:$Port/browser_test.html" -ForegroundColor Green
+Write-Host "Proof sequence: Load WASM -> Bind database -> Run workload -> Server version" -ForegroundColor Yellow
+Write-Host "All four buttons must report 'pass'." -ForegroundColor Yellow
 
 if (-not $NoBrowser) {
-    Start-Process "http://localhost:8000/browser_test.html"
+    Start-Process "http://localhost:$Port/browser_test.html"
     Write-Host "`nBrowser page opened." -ForegroundColor Green
 }
 
-Write-Host "`nServer is running in the background. Press Ctrl+C to stop." -ForegroundColor Gray
-
+Write-Host "`nPress Ctrl+C to stop the server." -ForegroundColor Gray
 try {
     while ($true) { Start-Sleep -Seconds 5 }
-} catch {
-    Write-Host "`nStopping server..."
-    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-    Write-Host "Server stopped." -ForegroundColor Gray
+}
+finally {
+    Stop-WasmHttpServer -Process $server
 }
