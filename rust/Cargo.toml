@@ -10,8 +10,11 @@ members = [
     "crates/kogwistar-store-sqlite",
     "crates/kogwistar-store-graph",
     "crates/kogwistar-store-postgres",
+    "crates/kogwistar-store-sql",
     "crates/kogwistar-store-chroma",
     "crates/kogwistar-agent",
+    "crates/kogwistar-store-pglite",
+    "crates/kogwistar-wasm",
 ]
 resolver = "2"
 
@@ -42,7 +45,7 @@ rusqlite = { version = "0.42", features = ["bundled"] }
 sha2 = "0.10"
 thiserror = "2"
 time = { version = "0.3", features = ["parsing"] }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync"] }
+tokio = { version = "1", features = ["io-util", "macros", "rt", "sync"] }
 tower = { version = "0.5", features = ["util"] }
 tokio-postgres = "0.7"
 url = "2"

@@ -17,3 +17,7 @@ thiserror.workspace = true
 rusqlite.workspace = true
 uuid.workspace = true
 winapi.workspace = true
+
+# The browser has no OS entropy source, so uuid needs the JavaScript one.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { workspace = true, features = ["js"] }

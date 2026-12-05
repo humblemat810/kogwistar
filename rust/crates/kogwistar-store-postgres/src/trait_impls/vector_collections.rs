@@ -51,7 +51,8 @@ impl VectorCollectionStore for PostgresStore {
                     backend: "postgres-vector-collection".to_owned(),
                     message: "vector collection records require embeddings".to_owned(),
                 })?;
-            finite_vector(embedding).map_err(trait_error)?;
+            finite_vector(embedding)
+                .map_err(|error| trait_error(PostgresStoreError::from(error)))?;
         }
         if records.is_empty() {
             return Ok(());
@@ -153,7 +154,8 @@ impl VectorCollectionStore for PostgresStore {
                 message: "query limit exceeds the 10000-record limit".to_owned(),
             });
         }
-        finite_vector(&query.embedding).map_err(trait_error)?;
+        finite_vector(&query.embedding)
+            .map_err(|error| trait_error(PostgresStoreError::from(error)))?;
         if query.limit == 0 {
             return Ok(Vec::new());
         }

@@ -47,11 +47,10 @@ use tokio_postgres::{Config, GenericClient, NoTls, Row, Transaction};
 // processes can bootstrap the same schema concurrently, so this key is part of
 // the cross-language storage protocol.
 const POSTGRES_BOOTSTRAP_ADVISORY_LOCK_KEY: i64 = 748_219_503;
-const EDGE_ENDPOINTS_TABLE: &str = "gke_edge_endpoints";
-const NODE_DOCS_TABLE: &str = "gke_node_docs";
-const NODE_REFS_TABLE: &str = "gke_node_refs";
-const EDGE_REFS_TABLE: &str = "gke_edge_refs";
-const STAGE1_PROJECTIONS_TABLE: &str = "gke_stage1_projections";
+pub use kogwistar_store_sql::{
+    EDGE_ENDPOINTS_TABLE, EDGE_REFS_TABLE, NODE_DOCS_TABLE, NODE_REFS_TABLE,
+    STAGE1_PROJECTIONS_TABLE,
+};
 
 /// Future accepted by [`PostgresStore::transaction`]. The lifetime is tied to
 /// the UoW borrow, so a pooled client cannot escape its transaction.

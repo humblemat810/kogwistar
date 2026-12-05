@@ -85,24 +85,7 @@ pub struct AppendedRawEvent {
 }
 
 /// Existing Python pgvector collection names accepted by the explicit graph schema action.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GraphTableNames {
-    pub nodes: String,
-    pub edges: String,
-    pub documents: String,
-    pub domains: String,
-}
-
-impl Default for GraphTableNames {
-    fn default() -> Self {
-        Self {
-            nodes: "gke_nodes".to_owned(),
-            edges: "gke_edges".to_owned(),
-            documents: "gke_documents".to_owned(),
-            domains: "gke_domains".to_owned(),
-        }
-    }
-}
+pub use kogwistar_store_sql::GraphTableNames;
 
 /// Backend projection names used by deterministic graph join-index jobs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,4 +165,14 @@ pub struct GraphProjectionMetadataPatch {
     pub document: Option<String>,
     pub metadata_patch: Map<String, Value>,
     pub patch_document_metadata: bool,
+}
+
+impl From<kogwistar_store_sql::SqlContractError> for PostgresStoreError {
+    fn from(error: kogwistar_store_sql::SqlContractError) -> Self {
+        match error {
+            kogwistar_store_sql::SqlContractError::InvalidSchema { schema } => {
+                Self::InvalidSchema { schema }
+            }
+        }
+    }
 }

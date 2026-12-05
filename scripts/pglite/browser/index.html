@@ -1,0 +1,76 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kogwistar core wasm + PGlite browser proof</title>
+</head>
+<body>
+<h1>kogwistar core wasm + PGlite browser proof</h1>
+<p>
+The kogwistar core Rust graph store is compiled to WebAssembly and runs in this
+page. Rust builds the kogwistar SQL from the shared contract, calls the in-page
+PGlite database (Postgres compiled to WebAssembly) across the wasm-bindgen
+boundary, and decodes the returned rows into kogwistar contract types. The
+JavaScript on this page only creates the PGlite instance and hands it to the
+Rust module.
+</p>
+<pre id="out">running...</pre>
+<script type="module">
+import { PGlite } from '/vendor/pglite/index.js'
+import { vector } from '/vendor/pglite-pgvector/index.js'
+import init, {
+  bind_database,
+  database_bound,
+  module_marker,
+  run_graph_demo,
+  run_workflow_graph_workload,
+  server_version,
+} from './pkg/kogwistar_wasm.js'
+
+const proof = { ok: false, stage: 'start', errors: [] }
+window.__PGLITE_PROOF__ = proof
+
+try {
+  proof.stage = 'load-kogwistar-wasm'
+  await init()
+  proof.kogwistarModuleMarker = module_marker()
+  proof.kogwistarWasmUrl = 'pkg/kogwistar_wasm_bg.wasm'
+
+  proof.stage = 'create-pglite'
+  const db = await PGlite.create({ extensions: { vector } })
+
+  proof.stage = 'bind-database-to-rust'
+  bind_database(db)
+  proof.databaseBound = database_bound()
+
+  proof.stage = 'rust-queries-pglite'
+  proof.rustServerVersion = await server_version()
+  proof.pgliteServerVersionIsWasm = /wasm/i.test(proof.rustServerVersion)
+
+  proof.stage = 'rust-runs-workflow-graph-workload'
+  proof.workflowGraph = await run_workflow_graph_workload('pglite_workflow')
+
+  proof.stage = 'rust-runs-graph-demo'
+  proof.graphDemo = await run_graph_demo('pglite_demo')
+  // Run the same upsert twice: the second pass takes the conflict/update
+  // path, which exercises the scoped identity conflict target.
+  proof.graphDemoSecondPass = await run_graph_demo('pglite_demo')
+  proof.updatePathSucceeded = Boolean(proof.graphDemoSecondPass?.vector_matches?.length)
+
+  proof.stage = 'browser-facts'
+  proof.userAgent = navigator.userAgent
+  proof.isBrowserRealm = !/\bnode\b/i.test(navigator.userAgent)
+  proof.webAssemblySupported = typeof WebAssembly === 'object'
+  proof.crossOriginIsolated = self.crossOriginIsolated === true
+
+  proof.stage = 'done'
+  proof.ok = true
+} catch (error) {
+  proof.error = String(error && error.stack ? error.stack : error)
+}
+
+window.__PGLITE_PROOF_DONE__ = true
+document.getElementById('out').textContent = JSON.stringify(proof, null, 2)
+</script>
+</body>
+</html>

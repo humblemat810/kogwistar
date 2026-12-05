@@ -347,7 +347,7 @@ where
 
 pub(super) fn graph_table(tables: &Tables, table: &str) -> PostgresStoreResult<String> {
     quote_identifier(table)?;
-    qualified(&tables.quoted_schema, table)
+    qualified(&tables.quoted_schema, table).map_err(PostgresStoreError::from)
 }
 
 pub(super) async fn ensure_graph_scope_identity_indexes<C>(
@@ -408,112 +408,30 @@ pub(super) async fn create_graph_schema<C>(
 where
     C: GenericClient + Sync,
 {
-    if embedding_dim == 0 {
-        return Err(PostgresStoreError::Backend(
-            "graph embedding dimension must be positive".to_owned(),
-        ));
-    }
-    let dim = i32::try_from(embedding_dim).map_err(|_| {
-        PostgresStoreError::Backend("graph embedding dimension exceeds INTEGER".to_owned())
-    })?;
-    let relations = [names.nodes, names.edges, names.documents, names.domains]
-        .into_iter()
-        .map(|name| qualified(&tables.quoted_schema, &name))
-        .collect::<PostgresStoreResult<Vec<_>>>()?;
-    let node_index = qualified(&tables.quoted_schema, node_index_table)?;
-    let edge_endpoints = qualified(&tables.quoted_schema, EDGE_ENDPOINTS_TABLE)?;
-    let node_docs = qualified(&tables.quoted_schema, NODE_DOCS_TABLE)?;
-    let node_refs = qualified(&tables.quoted_schema, NODE_REFS_TABLE)?;
-    let edge_refs = qualified(&tables.quoted_schema, EDGE_REFS_TABLE)?;
-    // Relation/type/dimension are validated constants. Data remains bind-bound
-    // everywhere possible; pgvector requires explicit `TEXT::vector` casts.
-    let sql = format!(
-        "{} \
-         CREATE EXTENSION IF NOT EXISTS vector; \
-         CREATE SCHEMA IF NOT EXISTS {}; \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, embedding vector({}) NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, embedding vector({}) NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, embedding vector({}) NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, embedding vector({}) NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, embedding vector({}) NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_edge_endpoints_endpoint_id\" ON {} ((metadata->>'endpoint_id')); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_edge_endpoints_edge\" ON {} ((metadata->>'edge_id')); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_node_docs_node\" ON {} ((metadata->>'node_id')); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_node_docs_doc\" ON {} ((metadata->>'doc_id')); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_node_refs_node\" ON {} ((metadata->>'node_id')); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_node_refs_doc\" ON {} ((metadata->>'doc_id')); \
-         CREATE TABLE IF NOT EXISTS {} (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_edge_refs_edge\" ON {} ((metadata->>'edge_id')); \
-         CREATE INDEX IF NOT EXISTS \"ix_gke_edge_refs_doc\" ON {} ((metadata->>'doc_id')); \
-         CREATE TABLE IF NOT EXISTS {} (namespace TEXT NOT NULL,collection TEXT NOT NULL,id TEXT NOT NULL,document TEXT NULL,metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb,embedding vector NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(namespace,collection,id)); \
-         CREATE INDEX IF NOT EXISTS \"idx_gke_vector_collection_lookup\" ON {} (namespace,collection); \
-         CREATE TABLE IF NOT EXISTS {} (namespace VARCHAR NOT NULL DEFAULT 'default', entity_kind VARCHAR NOT NULL, entity_id VARCHAR NOT NULL, document TEXT NOT NULL, metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb, source_fingerprint VARCHAR NOT NULL, revision BIGINT NOT NULL DEFAULT 0, materialization_status VARCHAR NOT NULL DEFAULT 'pending', updated_at_ms BIGINT NOT NULL, PRIMARY KEY(namespace, entity_kind, entity_id)); \
-         CREATE INDEX IF NOT EXISTS \"idx_gke_stage1_projections_namespace_status\" ON {} (namespace, materialization_status, updated_at_ms);",
-        schema_sql(tables),
-        tables.quoted_schema,
-        relations[0],
-        dim,
-        relations[1],
-        dim,
-        relations[2],
-        dim,
-        relations[3],
-        dim,
-        node_index,
-        dim,
-        edge_endpoints,
-        edge_endpoints,
-        edge_endpoints,
-        node_docs,
-        node_docs,
-        node_docs,
-        node_refs,
-        node_refs,
-        node_refs,
-        edge_refs,
-        edge_refs,
-        edge_refs,
-        tables.vector_collection_records,
-        tables.vector_collection_records,
-        tables.stage1_projections,
-        tables.stage1_projections,
-    );
-    client.batch_execute(&sql).await.map_err(|error| {
+    let plan = kogwistar_store_sql::graph_schema::graph_schema_sql(
+        tables,
+        embedding_dim,
+        names,
+        node_index_table,
+        true,
+    )
+    .map_err(PostgresStoreError::from)?;
+    client.batch_execute(&plan.sql).await.map_err(|error| {
         PostgresStoreError::Backend(format!("graph schema base DDL failed: {error:?}"))
     })?;
 
     // Keep graph projection identity scoped across namespace, workspace, and
     // graph_space. This is not a substitute for Python's GraphType schema routing.
-    let scoped_relations = [
-        relations[0].as_str(),
-        relations[1].as_str(),
-        relations[2].as_str(),
-        relations[3].as_str(),
-        edge_endpoints.as_str(),
-        node_docs.as_str(),
-        node_refs.as_str(),
-        edge_refs.as_str(),
-    ];
-    for (index, relation) in scoped_relations.into_iter().enumerate() {
+    for (index, relation) in plan.scoped_relations.iter().enumerate() {
         // Preserve Python's global id primary key. This additional arbiter
         // supports the scoped Rust upsert target without changing its identity contract.
-        let index = quote_identifier(&format!("uq_graph_scope_identity_{index}"))?;
-        client
-            .batch_execute(&format!(
-                "CREATE UNIQUE INDEX IF NOT EXISTS {index} ON {relation} \
-                 (id, (COALESCE(metadata->>'namespace', 'default')), \
-                 (COALESCE(metadata->>'workspace_id', '')), \
-                 (COALESCE(metadata->>'graph_space', '')))"
+        let index_sql =
+            kogwistar_store_sql::graph_schema::graph_scope_identity_index_sql(relation, index)?;
+        client.batch_execute(&index_sql).await.map_err(|error| {
+            PostgresStoreError::Backend(format!(
+                "scoped graph identity index creation failed for {relation}: {error:?}"
             ))
-            .await
-            .map_err(|error| {
-                PostgresStoreError::Backend(format!(
-                    "scoped graph identity index creation failed for {relation}: {error:?}"
-                ))
-            })?;
+        })?;
     }
     Ok(())
 }

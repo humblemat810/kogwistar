@@ -173,6 +173,7 @@ If you want the closer agent-loop comparison, the older [framework_then_agent_de
 
 - Standalone setup then run simple flow in 2 minutes. (no frontend integration): [QUICKSTART.md](QUICKSTART.md)
 - Rust workspace build commands and Cargo artifact-size guidance: [rust/BUILDING.md](rust/BUILDING.md)
+- Browser proof of the Rust core store on PGlite (WASM): [docs/wasm_pglite_poc.md](docs/wasm_pglite_poc.md), built and served with [rust/test-wasm-poc-tui.ps1](rust/test-wasm-poc-tui.ps1)
 - Application-layer example on top of this substrate: [`humblemat810/kogwistar-chat`](https://github.com/humblemat810/kogwistar-chat)
 - OpenClaw governance example built on this substrate: [`humblemat810/cloistar`](https://github.com/humblemat810/cloistar)
 - Token-safe / guard-pattern example using the same primitives: [`humblemat810/kogwistar-tokensafe`](https://github.com/humblemat810/kogwistar-tokensafe)

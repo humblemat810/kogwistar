@@ -103,3 +103,6 @@ auth.sqlite
 *.pyd.*
 *.pdb
 *.so
+
+# Side-by-side wasm-bindgen CLI installs used by the WASM PGlite POC scripts.
+/rust/.tools/
