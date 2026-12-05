@@ -413,6 +413,7 @@ where
         embedding_dim,
         names,
         node_index_table,
+        true,
     )
     .map_err(PostgresStoreError::from)?;
     client.batch_execute(&plan.sql).await.map_err(|error| {

@@ -75,6 +75,7 @@ pub async fn run_workflow_graph_workload<T: PgliteTransport>(
         .exec(&ensure_graph_schema_sql(
             schema,
             WORKFLOW_GRAPH_EMBEDDING_DIMENSION,
+            false,
         )?)
         .await?;
 
@@ -97,6 +98,7 @@ pub async fn run_workflow_graph_workload<T: PgliteTransport>(
             "gke_nodes",
             &record,
             WORKFLOW_GRAPH_EMBEDDING_DIMENSION,
+            false,
         )?;
         transport.query(&statement).await?;
 
@@ -135,6 +137,7 @@ pub async fn run_workflow_graph_workload<T: PgliteTransport>(
             "gke_edges",
             &record,
             WORKFLOW_GRAPH_EMBEDDING_DIMENSION,
+            false,
         )?;
         transport.query(&statement).await?;
     }

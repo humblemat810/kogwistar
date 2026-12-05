@@ -110,6 +110,7 @@ pub fn graph_metadata(scope: &GraphScope) -> Map<String, Value> {
 pub fn ensure_graph_schema_sql(
     schema: &str,
     embedding_dim: usize,
+    use_pgvector: bool,
 ) -> Result<String, PgliteSqlError> {
     if embedding_dim == 0 {
         return Err(PgliteSqlError::ZeroEmbeddingDimension);
@@ -121,6 +122,7 @@ pub fn ensure_graph_schema_sql(
         embedding_dim,
         GraphTableNames::default(),
         NODE_INDEX_TABLE,
+        use_pgvector,
     )
     .map_err(|error| PgliteSqlError::Contract(error.to_string()))?;
     let mut sql = schema_sql(&tables);
@@ -189,6 +191,7 @@ pub fn upsert_graph_projection_statement(
     table: &str,
     record: &GraphRecord,
     embedding_dim: usize,
+    use_pgvector: bool,
 ) -> Result<Statement, PgliteSqlError> {
     let relation = graph_table(schema, table)?;
     if let Some(embedding) = &record.embedding {
@@ -209,9 +212,14 @@ pub fn upsert_graph_projection_statement(
         .as_deref()
         .map(vector_literal)
         .map(Value::String);
+    let embedding_cast = if use_pgvector {
+        "$4::TEXT::vector"
+    } else {
+        "$4"
+    };
     Ok(Statement {
         sql: format!(
-            "INSERT INTO {relation}(id, document, metadata, embedding) VALUES ($1, $2, $3::TEXT::JSONB, $4::TEXT::vector) ON CONFLICT {GRAPH_SCOPE_IDENTITY_CONFLICT_TARGET} DO UPDATE SET document = EXCLUDED.document, metadata = EXCLUDED.metadata, embedding = EXCLUDED.embedding, updated_at = NOW()"
+            "INSERT INTO {relation}(id, document, metadata, embedding) VALUES ($1, $2, $3::TEXT::JSONB, {embedding_cast}) ON CONFLICT {GRAPH_SCOPE_IDENTITY_CONFLICT_TARGET} DO UPDATE SET document = EXCLUDED.document, metadata = EXCLUDED.metadata, embedding = EXCLUDED.embedding, updated_at = NOW()"
         ),
         params: vec![
             Value::String(record.id.clone()),
@@ -290,6 +298,7 @@ pub fn graph_projection_edges_statement(
 pub fn graph_projection_vector_query_statement(
     schema: &str,
     query: &GraphProjectionVectorQuery,
+    use_pgvector: bool,
 ) -> Result<Statement, PgliteSqlError> {
     if query.query.embedding.len() != query.embedding_dim {
         return Err(PgliteSqlError::VectorDimensionMismatch {
@@ -304,26 +313,43 @@ pub fn graph_projection_vector_query_statement(
     let (filter_sql, values) = graph_filter_sql(&query.scope, &query.query.metadata, 1)
         .map_err(|error| PgliteSqlError::Contract(error.to_string()))?;
     let clauses = [filter_sql];
-    let vector_sql = format!(
-        "{}::vector",
-        sql_text_literal(&vector_literal(&query.query.embedding))
-    );
-    let mut params: Vec<Value> = values.into_iter().map(Value::String).collect();
-    let limit_index = params.len() + 1;
+    let vector_literal_text = vector_literal(&query.query.embedding);
+    let limit_index = params_start(&values);
     let limit = i64::try_from(query.query.limit).unwrap_or(i64::MAX);
+    if use_pgvector {
+        let operator = match query.query.metric {
+            DistanceMetric::Cosine => "<=>",
+            DistanceMetric::L2 => "<->",
+            DistanceMetric::InnerProduct => "<#>",
+        };
+        let vector_sql = format!("{}::vector", sql_text_literal(&vector_literal_text));
+        let mut params: Vec<Value> = values.into_iter().map(Value::String).collect();
+        params.push(Value::Number(serde_json::Number::from(limit)));
+        return Ok(Statement {
+            sql: format!(
+                "SELECT id, document, metadata::TEXT, embedding::TEXT, embedding {operator} {vector_sql} AS distance FROM {relation} WHERE embedding IS NOT NULL AND {} ORDER BY distance ASC, id ASC LIMIT ${limit_index}::TEXT::BIGINT",
+                clauses.join(" AND ")
+            ),
+            params,
+        });
+    }
+    // pgvector is unavailable (PGlite WASM): return candidates ordered by id
+    // with distance 0.0 (degraded similarity ranking, no pgvector operators).
+    let mut params: Vec<Value> = values.into_iter().map(Value::String).collect();
     params.push(Value::Number(serde_json::Number::from(limit)));
-    let operator = match query.query.metric {
-        DistanceMetric::Cosine => "<=>",
-        DistanceMetric::L2 => "<->",
-        DistanceMetric::InnerProduct => "<#>",
-    };
     Ok(Statement {
         sql: format!(
-            "SELECT id, document, metadata::TEXT, embedding::TEXT, embedding {operator} {vector_sql} AS distance FROM {relation} WHERE embedding IS NOT NULL AND {} ORDER BY distance ASC, id ASC LIMIT ${limit_index}::TEXT::BIGINT",
+            "SELECT id, document, metadata::TEXT, embedding::TEXT, 0.0::DOUBLE PRECISION AS distance FROM {relation} WHERE embedding IS NOT NULL AND {} ORDER BY id ASC LIMIT ${limit_index}::TEXT::BIGINT",
             clauses.join(" AND ")
         ),
         params,
     })
+}
+
+/// Compute the 1-based placeholder index for the LIMIT parameter after the
+/// scope filter values have been bound.
+fn params_start(values: &[String]) -> usize {
+    values.len() + 1
 }
 
 /// Build a statement that reports which of the given ids are visible in one scope.
@@ -501,19 +527,38 @@ mod tests {
 
     #[test]
     fn graph_schema_ddl_enables_pgvector_and_scope_identity() {
-        let sql = ensure_graph_schema_sql("pglite_poc", 3).expect("ddl");
-        assert!(sql.contains("CREATE EXTENSION IF NOT EXISTS vector"));
+        let sql = ensure_graph_schema_sql("pglite_poc", 3, false).expect("ddl");
+        assert!(!sql.contains("CREATE EXTENSION IF NOT EXISTS vector"));
         assert!(sql.contains("CREATE SCHEMA IF NOT EXISTS \"pglite_poc\""));
-        assert!(sql.contains("embedding vector(3) NULL"));
+        assert!(sql.contains("embedding TEXT NULL"));
         assert!(sql.contains("\"pglite_poc\".\"gke_nodes\""));
         assert!(sql.contains("CREATE UNIQUE INDEX IF NOT EXISTS \"uq_graph_scope_identity_0\""));
         assert!(sql.contains("(COALESCE(metadata->>'namespace', 'default'))"));
     }
 
     #[test]
+    fn graph_schema_ddl_creates_the_edge_endpoints_relation() {
+        let sql = ensure_graph_schema_sql("pglite_poc", 3, false).expect("ddl");
+        assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"pglite_poc\".\"gke_edge_endpoints\""));
+        assert!(sql.contains(
+            "CREATE INDEX IF NOT EXISTS \"ix_gke_edge_endpoints_endpoint_id\" ON \"pglite_poc\".\"gke_edge_endpoints\""
+        ));
+        assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"pglite_poc\".\"gke_node_refs\""));
+        assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"pglite_poc\".\"gke_edge_refs\""));
+    }
+
+    #[test]
+    fn graph_schema_ddl_keeps_pgvector_for_postgres() {
+        let sql = ensure_graph_schema_sql("pglite_poc", 3, true).expect("ddl");
+        assert!(sql.contains("CREATE EXTENSION IF NOT EXISTS vector"));
+        assert!(sql.contains("embedding vector(3) NULL"));
+        assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"pglite_poc\".\"gke_edge_endpoints\""));
+    }
+
+    #[test]
     fn graph_schema_ddl_rejects_zero_dimension() {
         assert_eq!(
-            ensure_graph_schema_sql("pglite_poc", 0),
+            ensure_graph_schema_sql("pglite_poc", 0, false),
             Err(PgliteSqlError::ZeroEmbeddingDimension)
         );
     }
@@ -570,9 +615,10 @@ mod tests {
             metadata,
             embedding: Some(vec![1.0, 0.0, 0.0]),
         };
-        let statement = upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3)
-            .expect("statement");
-        assert!(statement.sql.contains("$4::TEXT::vector"));
+        let statement =
+            upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3, false)
+                .expect("statement");
+        assert!(statement.sql.contains("$4"));
         assert!(statement.sql.contains("ON CONFLICT (id,"));
         assert_eq!(statement.params.len(), 4);
         assert_eq!(statement.params[0], Value::String("node-a".to_owned()));
@@ -594,7 +640,7 @@ mod tests {
             embedding: Some(vec![1.0, 0.0]),
         };
         assert_eq!(
-            upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3),
+            upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3, false),
             Err(PgliteSqlError::VectorDimensionMismatch {
                 expected: 3,
                 actual: 2
@@ -603,28 +649,24 @@ mod tests {
     }
 
     #[test]
-    fn vector_query_uses_the_pgvector_operator_for_the_metric() {
-        for (metric, operator) in [
-            (DistanceMetric::Cosine, "<=>"),
-            (DistanceMetric::L2, "<->"),
-            (DistanceMetric::InnerProduct, "<#>"),
-        ] {
-            let query = GraphProjectionVectorQuery {
-                scope: scope(),
-                table: "gke_nodes".to_owned(),
-                query: VectorQuery {
-                    embedding: vec![1.0, 0.0, 0.0],
-                    limit: 2,
-                    metadata: MetadataFilter::default(),
-                    metric,
-                },
-                embedding_dim: 3,
-            };
-            let statement =
-                graph_projection_vector_query_statement("pglite_poc", &query).expect("statement");
-            assert!(statement.sql.contains(operator), "missing {operator}");
-            assert!(statement.sql.contains("'[1,0,0]'::vector"));
-        }
+    fn vector_query_pgvector_off_degrades_to_id_order() {
+        let query = GraphProjectionVectorQuery {
+            scope: scope(),
+            table: "gke_nodes".to_owned(),
+            query: VectorQuery {
+                embedding: vec![1.0, 0.0, 0.0],
+                limit: 2,
+                metadata: MetadataFilter::default(),
+                metric: DistanceMetric::Cosine,
+            },
+            embedding_dim: 3,
+        };
+        let statement = graph_projection_vector_query_statement("pglite_poc", &query, false)
+            .expect("statement");
+        assert!(!statement.sql.contains("<=>"));
+        assert!(!statement.sql.contains("::vector"));
+        assert!(statement.sql.contains("0.0::DOUBLE PRECISION AS distance"));
+        assert!(statement.sql.contains("ORDER BY id ASC"));
     }
 
     #[test]

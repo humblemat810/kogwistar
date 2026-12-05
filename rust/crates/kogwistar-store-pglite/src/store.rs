@@ -51,12 +51,11 @@ impl<T: PgliteTransport> PgliteStore<T> {
 
     /// Create the shared kogwistar schema and the graph projection schema.
     pub async fn ensure_schema(&self, embedding_dim: usize) -> StoreResult<()> {
-        let sql = crate::ensure_graph_schema_sql(&self.tables.schema, embedding_dim).map_err(
-            |error| StoreError::Backend {
+        let sql = crate::ensure_graph_schema_sql(&self.tables.schema, embedding_dim, false)
+            .map_err(|error| StoreError::Backend {
                 backend: "pglite".to_owned(),
                 message: error.to_string(),
-            },
-        )?;
+            })?;
         self.transport
             .exec(&sql)
             .await

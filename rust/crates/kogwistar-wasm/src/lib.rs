@@ -133,7 +133,7 @@ async fn run_graph_demo_inner(schema: String) -> Result<JsValue, String> {
         graph_space: None,
     };
     transport
-        .exec(&ensure_graph_schema_sql(&schema, dimension).map_err(describe)?)
+        .exec(&ensure_graph_schema_sql(&schema, dimension, false).map_err(describe)?)
         .await
         .map_err(describe)?;
 
@@ -164,8 +164,9 @@ async fn run_graph_demo_inner(schema: String) -> Result<JsValue, String> {
         metadata,
         embedding: Some(vec![1.0, 0.0, 0.0]),
     };
-    let statement = upsert_graph_projection_statement(&schema, "gke_nodes", &record, dimension)
-        .map_err(describe)?;
+    let statement =
+        upsert_graph_projection_statement(&schema, "gke_nodes", &record, dimension, false)
+            .map_err(describe)?;
     transport.query(&statement).await.map_err(describe)?;
 
     let read = GraphProjectionRead {
@@ -195,7 +196,7 @@ async fn run_graph_demo_inner(schema: String) -> Result<JsValue, String> {
         embedding_dim: dimension,
     };
     let statement =
-        graph_projection_vector_query_statement(&schema, &vector_query).map_err(describe)?;
+        graph_projection_vector_query_statement(&schema, &vector_query, false).map_err(describe)?;
     let rows = transport.query(&statement).await.map_err(describe)?;
     let matches = rows
         .iter()
