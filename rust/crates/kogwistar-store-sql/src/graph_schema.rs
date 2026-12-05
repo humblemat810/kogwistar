@@ -107,6 +107,18 @@ pub fn graph_schema_sql(
         sql.push_str(&embedding_column);
         sql.push_str(", created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); ");
     }
+    // `CREATE TABLE IF NOT EXISTS` keeps the column type of a relation that
+    // already exists. A database created by an earlier pgvector build keeps
+    // its `vector` column, and a text parameter cannot be bound to it, so the
+    // pgvector-free variant converts the column when the relation is already
+    // there. Postgres keeps pgvector and never runs this statement.
+    if !use_pgvector {
+        for relation in &relations {
+            sql.push_str("ALTER TABLE ");
+            sql.push_str(relation);
+            sql.push_str(" ALTER COLUMN embedding TYPE TEXT USING embedding::TEXT; ");
+        }
+    }
     sql.push_str("CREATE TABLE IF NOT EXISTS ");
     sql.push_str(&node_index);
     sql.push_str(" (id VARCHAR PRIMARY KEY, document TEXT NULL, metadata JSONB NOT NULL DEFAULT '{}'::jsonb, ");

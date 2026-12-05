@@ -548,11 +548,18 @@ mod tests {
     }
 
     #[test]
+    fn graph_schema_ddl_converts_an_existing_vector_column() {
+        let sql = ensure_graph_schema_sql("pglite_poc", 3, false).expect("ddl");
+        assert!(sql.contains("ALTER COLUMN embedding TYPE TEXT USING embedding::TEXT"));
+    }
+
+    #[test]
     fn graph_schema_ddl_keeps_pgvector_for_postgres() {
         let sql = ensure_graph_schema_sql("pglite_poc", 3, true).expect("ddl");
         assert!(sql.contains("CREATE EXTENSION IF NOT EXISTS vector"));
         assert!(sql.contains("embedding vector(3) NULL"));
         assert!(sql.contains("CREATE TABLE IF NOT EXISTS \"pglite_poc\".\"gke_edge_endpoints\""));
+        assert!(!sql.contains("ALTER COLUMN embedding TYPE TEXT"));
     }
 
     #[test]
