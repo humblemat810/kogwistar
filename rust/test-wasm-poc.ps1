@@ -3,14 +3,17 @@
 # Self-contained: runs from kogwistar/rust/
 #
 # Run from: C:\Users\chanh\Documents\kogwistar-llm-wiki\kogwistar\rust
-#   .\test-wasm-poc.ps1
+#   .\test-wasm-poc.ps1          # auto-skip if artifacts exist, otherwise build
+#   .\test-wasm-poc.ps1 -SkipBuild  # force skip build even if artifacts missing
+#   .\test-wasm-poc.ps1 -NoBrowser  # don't open browser tab
 
 param(
+    [switch]$SkipBuild,
     [switch]$NoBrowser
 )
 
 $ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path "..\.."
+$RepoRoot = Resolve-Path ".."
 
 Write-Host "=== kogwistar-wasm (core layer) WASM PGlite POC ===" -ForegroundColor Cyan
 
@@ -32,8 +35,14 @@ $bg   = "target/wasm32-unknown-unknown/debug/kogwistar_wasm_bg.wasm"
 
 $artifactsExist = (Test-Path $wasm) -and (Test-Path $js) -and (Test-Path $bg)
 
-if ($artifactsExist) {
-    Write-Host "`n=== WASM artifacts already exist, skipping build ===" -ForegroundColor Green
+if ($SkipBuild) {
+    Write-Host "`n=== -SkipBuild passed: skipping build ===" -ForegroundColor Yellow
+    if (-not $artifactsExist) {
+        Write-Error "Artifacts not found but -SkipBuild was passed. Run without -SkipBuild to build first."
+    }
+    Write-Host "Found existing artifacts: $wasm, $js, $bg" -ForegroundColor Gray
+} elseif ($artifactsExist) {
+    Write-Host "`n=== WASM artifacts already exist, auto-skipping build ===" -ForegroundColor Green
     Write-Host "Found: $wasm, $js, $bg" -ForegroundColor Gray
 } else {
     Write-Host "`n--- Building kogwistar-wasm ---" -ForegroundColor Green
