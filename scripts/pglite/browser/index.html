@@ -25,7 +25,7 @@ import init, {
   run_graph_demo,
   run_workflow_graph_workload,
   server_version,
-} from './pkg/kogwistar_wasm_poc.js'
+} from './pkg/kogwistar_wasm.js'
 
 const proof = { ok: false, stage: 'start', errors: [] }
 window.__PGLITE_PROOF__ = proof
@@ -34,7 +34,7 @@ try {
   proof.stage = 'load-kogwistar-wasm'
   await init()
   proof.kogwistarModuleMarker = module_marker()
-  proof.kogwistarWasmUrl = 'pkg/kogwistar_wasm_poc_bg.wasm'
+  proof.kogwistarWasmUrl = 'pkg/kogwistar_wasm_bg.wasm'
 
   proof.stage = 'create-pglite'
   const db = await PGlite.create({ extensions: { vector } })

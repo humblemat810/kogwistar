@@ -204,7 +204,7 @@ async function run() {
       `update_path=${proof.updatePathSucceeded}`,
     )
     check(
-      'pgvector similarity query returned ranked matches',
+      'graph vector query returned the stored projection',
       Array.isArray(proof.graphDemo?.vector_matches) &&
         proof.graphDemo.vector_matches.length >= 1 &&
         proof.graphDemo.vector_matches[0].id === 'wasm-node-alpha' &&
@@ -215,7 +215,7 @@ async function run() {
 
     // Negative control 1: block the kogwistar wasm. The Rust must not run.
     const blockedRustContext = await browser.newContext()
-    await blockedRustContext.route('**/kogwistar_wasm_poc_bg.wasm', (route) => route.abort())
+    await blockedRustContext.route('**/kogwistar_wasm_bg.wasm', (route) => route.abort())
     const blockedRustPage = await blockedRustContext.newPage()
     const blockedRust = await collectProof(blockedRustPage, base)
     check(

@@ -24,6 +24,18 @@ impl PgliteTcpTransport {
         tokio::spawn(async move {
             let _ = connection.await;
         });
+        // The PGlite socket server multiplexes every client connection onto one
+        // database session. The server prepares its own statements in that
+        // session with the same names the client uses ("s0", "s1", ...), and the
+        // server rejects the second one with "prepared statement s0 already
+        // exists". Clearing the session before the client prepares anything
+        // removes the server statements and leaves the names free.
+        client
+            .batch_execute("DEALLOCATE ALL")
+            .await
+            .map_err(|error| {
+                PgliteSqlError::Contract(format!("failed to reset the session: {error}"))
+            })?;
         Ok(Self {
             client: Arc::new(client),
         })
@@ -46,7 +58,8 @@ impl PgliteTransport for PgliteTcpTransport {
             .await
             .map_err(|error| {
                 PgliteSqlError::Contract(format!(
-                    "{error} [{}]",
+                    "{} [{}]",
+                    describe_db_error(&error),
                     &statement.sql[..statement.sql.len().min(160)]
                 ))
             })?;
@@ -55,9 +68,28 @@ impl PgliteTransport for PgliteTcpTransport {
 
     async fn exec(&self, sql: &str) -> Result<(), PgliteSqlError> {
         self.client.batch_execute(sql).await.map_err(|error| {
-            PgliteSqlError::Contract(format!("{error} [{}]", &sql[..sql.len().min(160)]))
+            PgliteSqlError::Contract(format!(
+                "{} [{}]",
+                describe_db_error(&error),
+                &sql[..sql.len().min(160)]
+            ))
         })
     }
+}
+
+/// Describe a database error with the details the server sent.
+///
+/// `tokio_postgres::error::DbError` renders as "db error" on its own; the
+/// message and the database code live in its source chain.
+fn describe_db_error(error: &tokio_postgres::Error) -> String {
+    let mut description = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(current) = source {
+        description.push_str(": ");
+        description.push_str(&current.to_string());
+        source = current.source();
+    }
+    description
 }
 
 /// Bind a JSON value as a PostgreSQL text parameter.

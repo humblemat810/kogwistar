@@ -6,7 +6,7 @@
   "description": "PGlite browser proof of concept for the kogwistar core Rust WebAssembly build.",
   "scripts": {
     "start": "node server.mjs",
-    "build:wasm": "wasm-pack build ../../rust/crates/kogwistar-wasm-poc --target web --dev --out-dir ../../../scripts/pglite/browser/pkg",
+    "build:wasm": "node build-wasm.mjs",
     "test:browser": "node browser/verify.mjs"
   },
   "dependencies": {

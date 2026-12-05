@@ -530,16 +530,21 @@ jobs:
           toolchain: 1.97.1
           targets: wasm32-unknown-unknown
 
-      - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@v0.4.0
-        with:
-          version: v0.13.1
+      - name: Install wasm-bindgen-cli
+        working-directory: rust
+        run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
 
       - name: Install PGlite dependencies
         run: npm ci
 
       - name: Build the kogwistar wasm module
-        run: npm run build:wasm
+        working-directory: rust
+        run: |
+          cargo build --target wasm32-unknown-unknown -p kogwistar-wasm --locked
+          rm -rf ../scripts/pglite/browser/pkg
+          mkdir -p ../scripts/pglite/browser/pkg
+          wasm-bindgen target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm \
+            --out-dir ../scripts/pglite/browser/pkg --target web
 
       - name: Install Playwright
         run: |
