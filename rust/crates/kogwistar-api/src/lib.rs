@@ -62,23 +62,13 @@ use kogwistar_store_sqlite::{
 
 mod change_events;
 mod cutover;
-mod native_answer_generation;
-mod native_answer_lifecycle;
-mod native_answer_link;
-mod native_answer_materialize;
-mod native_answer_persist;
-mod native_answer_prepare;
-mod native_answer_project;
-mod native_answer_state;
-mod native_answer_view;
-mod native_event_stream;
-mod native_memory_pin;
 mod runtime_contract;
 pub mod search_index_fts;
 pub mod short_id_store;
 mod transient_deltas;
 pub use cutover::{ImplementationSnapshot, TRANSPORT_OWNED_HTTP_ROUTES};
 use cutover::{is_pending_server_cutover_route, is_transport_owned_http_route};
+pub(crate) use kogwistar_conversation::{native_answer_generation, native_answer_persist};
 use kogwistar_store_memory::InMemoryStore;
 use runtime_contract::{
     default_runtime_kind, runtime_implementation_attestation, runtime_worker_identity_recipient,

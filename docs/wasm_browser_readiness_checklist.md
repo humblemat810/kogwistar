@@ -176,7 +176,7 @@ behind a seam; it does not claim those crates are browser-compatible.
 
 The conversation extraction is tracked separately in
 `docs/wasm_conversation_crate_checklist.md`, item WR-5. Its frozen
-denominator is 64 and it remains open.
+denominator is 70 and it passes.
 
 ---
 
@@ -188,4 +188,4 @@ denominator is 64 and it remains open.
 | WR-2 | 3 | 3 | 0 | 0 | PASS |
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
 | WR-4 | 4 | 4 | 0 | 0 | PASS |
-| WR-5 | 64 | 0 | 0 | 64 | OPEN |
+| WR-5 | 70 | 70 | 0 | 0 | PASS |

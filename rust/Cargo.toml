@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/kogwistar-contracts",
+    "crates/kogwistar-conversation",
     "crates/kogwistar-engine",
     "crates/kogwistar-api",
     "crates/kogwistar-python",

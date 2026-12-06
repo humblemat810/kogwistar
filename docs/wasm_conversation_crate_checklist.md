@@ -33,7 +33,7 @@ resolve.
 
 ## Frozen acceptance set
 
-The 53 new-crate unit selectors are:
+The 59 new-crate unit selectors are:
 
 - `native_answer_generation::tests::selection_snapshot_is_a_stable_conversation_graph_batch`
 - `native_answer_generation::tests::aliases_are_deterministic_and_keep_canonical_ids_out_of_evidence_text`
@@ -44,6 +44,12 @@ The 53 new-crate unit selectors are:
 - `native_answer_generation::tests::provider_trace_summaries_exclude_text_and_arguments`
 - `native_answer_generation::tests::native_answer_operation_rejects_citations_outside_selected_evidence`
 - `native_answer_generation::tests::native_citation_repair_revalidates_repaired_span_coordinates`
+- `native_answer_generation::tests::provider_uses_json_schema_and_restores_aliases_from_local_http_fixture`
+- `native_answer_generation::tests::streaming_provider_normalizes_sse_into_the_existing_answer_contract`
+- `native_answer_generation::tests::streaming_provider_accepts_shared_generic_request_and_emits_typed_events`
+- `native_answer_generation::tests::generic_streaming_provider_rejects_unpinned_model_and_non_streaming_mode`
+- `native_answer_generation::tests::streaming_provider_rejects_length_terminated_structured_output_and_retries`
+- `native_answer_generation::tests::streaming_provider_records_transport_failure_after_truncated_body`
 - `native_answer_lifecycle::tests::lifecycle_handlers_match_python_state_contract`
 - `native_answer_link::tests::edge_identity_list_format_matches_python_repr_for_ids`
 - `native_answer_link::tests::links_assistant_turn_as_atomic_conversation_graph_effect`
@@ -103,7 +109,7 @@ The nine API seam selectors are:
 
 | # | Selector | Cell | Assertion |
 |---|----------|------|------------|
-| WR-5.1 | `cargo test -p kogwistar-conversation --features native-provider --lib` | native | all 53 moved unit selectors pass in their new crate |
+| WR-5.1 | `cargo test -p kogwistar-conversation --features native-provider --lib` | native | all 59 moved unit selectors pass in their new crate |
 | WR-5.2.1 | `cargo test -p kogwistar-api --lib -- tests::answer_workflow_admission_supports_per_node_python_and_registered_rust_executors` | API seam | the registered answer operation is still discoverable |
 | WR-5.2.2 | `cargo test -p kogwistar-api --lib -- tests::in_memory_native_provider_request_persists_semantic_events_and_keeps_deltas_transient` | API seam | native provider events and transient deltas keep their behavior |
 | WR-5.2.3 | `cargo test -p kogwistar-api --lib -- tests::in_memory_run_owner_revalidation_rejects_revoked_inactive_and_changed_scope` | API seam | run-owner revalidation still fails closed |
@@ -120,12 +126,39 @@ The nine API seam selectors are:
 
 The `kogwistar-conversation` crate does not exist, so WR-5.1 and WR-5.3
 fail. The nine API seam cases and WR-5.4 pass before extraction but are
-unrun against the new crate until the extraction compiles. The frozen
-denominator is 64: 53 moved unit cases, nine API seam cases and two compile
-cases.
+unrun against the new crate until the extraction compiles. The initial
+enumeration found 53 unit names but omitted six existing provider tests. The
+first executed new-crate batch reported the authoritative count of 59, so the
+denominator is corrected to 70: 59 moved unit cases, nine API seam cases and
+two compile cases. No new test was added.
+
+## Result
+
+PASS. 70 of 70 frozen cases pass.
+
+- WR-5.1 PASS: all 59 moved unit tests pass in `kogwistar-conversation` with
+  `native-provider` enabled.
+- The additional default-feature unit batch passes 53 of 53. Its normal
+  browser dependency tree contains no reqwest, Tokio, Mio, Hyper or Rustls.
+- WR-5.2.1 through WR-5.2.9 PASS: every frozen API seam test resolves the
+  extracted operation modules and preserves the previous behavior.
+- WR-5.3 PASS: the default, browser-safe crate compiles for
+  `wasm32-unknown-unknown`.
+- WR-5.4 PASS: `kogwistar-api` compiles against the extracted crate with the
+  locked workspace.
+- The additional full API regression reports 440 passed, 0 failed and 65
+  ignored. The ignored cases require external PostgreSQL and remain unrun,
+  not passes.
+- `cargo fmt --all -- --check` passes. Clippy passes with warnings denied for
+  the default crate, the `native-provider` crate and the API library.
+
+The API crate now re-exports only the generation and persistence module paths
+that it still consumes. The remaining moved modules are owned by
+`kogwistar-conversation` and no longer create a source dependency from the
+portable crate back to `kogwistar-api`.
 
 ## Progress
 
 | Slice | Frozen count | Passed | Failed | Unrun | State |
 |-------|---------------|--------|--------|-------|-------|
-| WR-5 | 64 | 0 | 0 | 64 | OPEN |
+| WR-5 | 70 | 70 | 0 | 0 | PASS |

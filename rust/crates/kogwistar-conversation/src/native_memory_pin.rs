@@ -5,7 +5,7 @@ use kogwistar_runtime::{
 };
 use serde_json::{Map, Value, json};
 
-pub(crate) fn registry() -> Result<NativeOperationRegistry, NativeOperationRegistrationError> {
+pub fn registry() -> Result<NativeOperationRegistry, NativeOperationRegistrationError> {
     let mut registry = NativeOperationRegistry::default();
     registry.register_graph_v2("memory_pin", "v1", execute_memory_pin)?;
     Ok(registry)
@@ -45,7 +45,7 @@ fn apply_update(
     })
 }
 
-pub(crate) fn metadata_projection(
+pub fn metadata_projection(
     metadata: &Map<String, Value>,
     document_fields: &Map<String, Value>,
     doc_id: Option<&str>,
@@ -79,7 +79,7 @@ pub(crate) fn metadata_projection(
 
 // Keep the canonical graph fields explicit at this serialization boundary.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn graph_mutation(
+pub fn graph_mutation(
     request: &RuntimeNativeStepRequest,
     scope: &Value,
     id: &str,

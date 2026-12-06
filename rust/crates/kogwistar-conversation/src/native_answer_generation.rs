@@ -1,6 +1,10 @@
+#![cfg_attr(not(feature = "native-provider"), allow(dead_code, unused_imports))]
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
 use std::time::Duration;
+
+#[cfg(feature = "native-provider")]
+use std::future::Future;
 
 use kogwistar_contracts::{GraphDefaultAclIntentV1, GraphMutationBatchV2, stable_id};
 use kogwistar_contracts::{PROVIDER_REQUEST_CONTRACT_VERSION, ProviderEventV1, ProviderRequestV1};
@@ -8,6 +12,7 @@ use kogwistar_runtime::{
     NativeOperationOutput, NativeOperationRegistrationError, NativeOperationRegistry,
     RecordedStateUpdate, RuntimeNativeExecutionError, RuntimeNativeStepRequest,
 };
+#[cfg(feature = "native-provider")]
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,7 +22,7 @@ const MAX_REQUEST_BYTES: usize = 256 * 1024;
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone)]
-pub(crate) struct OpenAiCompatibleChatConfig {
+pub struct OpenAiCompatibleChatConfig {
     endpoint: String,
     model: String,
     api_key: Option<String>,
@@ -26,7 +31,7 @@ pub(crate) struct OpenAiCompatibleChatConfig {
 }
 
 impl OpenAiCompatibleChatConfig {
-    pub(crate) fn model(&self) -> &str {
+    pub fn model(&self) -> &str {
         &self.model
     }
 }
@@ -96,7 +101,7 @@ pub(crate) fn register(
     )
 }
 
-pub(crate) fn answer_needs_citation_repair(
+pub fn answer_needs_citation_repair(
     request: &RuntimeNativeStepRequest,
 ) -> Result<bool, RuntimeNativeExecutionError> {
     let evidence_pack = request
@@ -418,7 +423,7 @@ fn execute_generate_answer(
 }
 
 impl OpenAiCompatibleChatConfig {
-    pub(crate) fn new(
+    pub fn new(
         endpoint: impl Into<String>,
         model: impl Into<String>,
         api_key: Option<String>,
@@ -444,12 +449,13 @@ impl OpenAiCompatibleChatConfig {
         })
     }
 
-    pub(crate) fn with_streaming(mut self, enabled: bool) -> Self {
+    pub fn with_streaming(mut self, enabled: bool) -> Self {
         self.streaming = enabled;
         self
     }
 
-    pub(crate) async fn stream_request_events<F, Fut>(
+    #[cfg(feature = "native-provider")]
+    pub async fn stream_request_events<F, Fut>(
         &self,
         provider_request: &ProviderRequestV1,
         event_sink: F,
@@ -462,6 +468,7 @@ impl OpenAiCompatibleChatConfig {
             .await
     }
 
+    #[cfg(feature = "native-provider")]
     async fn stream_request_events_named<F, Fut>(
         &self,
         provider_request: &ProviderRequestV1,
@@ -549,7 +556,8 @@ impl OpenAiCompatibleChatConfig {
     }
 
     #[cfg(test)]
-    pub(crate) async fn answer(
+    #[cfg(feature = "native-provider")]
+    pub async fn answer(
         &self,
         system_prompt: &str,
         question: &str,
@@ -562,7 +570,8 @@ impl OpenAiCompatibleChatConfig {
     }
 
     #[cfg(test)]
-    pub(crate) async fn answer_with_events(
+    #[cfg(feature = "native-provider")]
+    pub async fn answer_with_events(
         &self,
         system_prompt: &str,
         question: &str,
@@ -579,7 +588,8 @@ impl OpenAiCompatibleChatConfig {
         .await
     }
 
-    pub(crate) async fn answer_with_event_sink<F, Fut>(
+    #[cfg(feature = "native-provider")]
+    pub async fn answer_with_event_sink<F, Fut>(
         &self,
         system_prompt: &str,
         question: &str,
@@ -607,7 +617,8 @@ impl OpenAiCompatibleChatConfig {
         )
     }
 
-    pub(crate) async fn repair(
+    #[cfg(feature = "native-provider")]
+    pub async fn repair(
         &self,
         system_prompt: &str,
         question: &str,
@@ -652,6 +663,7 @@ impl OpenAiCompatibleChatConfig {
             .map_err(|_| "could not encode answer after failed citation repair".to_owned())
     }
 
+    #[cfg(feature = "native-provider")]
     async fn complete_answer(
         &self,
         system_prompt: &str,
@@ -662,6 +674,7 @@ impl OpenAiCompatibleChatConfig {
             .map(|result| result.map(|(answer, _)| answer))
     }
 
+    #[cfg(feature = "native-provider")]
     async fn complete_answer_with_events(
         &self,
         system_prompt: &str,
@@ -671,6 +684,7 @@ impl OpenAiCompatibleChatConfig {
             .await
     }
 
+    #[cfg(feature = "native-provider")]
     async fn complete_answer_observed<F, Fut>(
         &self,
         system_prompt: &str,
@@ -790,7 +804,7 @@ fn semantic_event_trace_summaries(events: &[ProviderEventV1]) -> Vec<Value> {
         .collect()
 }
 
-pub(crate) fn semantic_event_trace_summary(event: &ProviderEventV1) -> Option<Value> {
+pub fn semantic_event_trace_summary(event: &ProviderEventV1) -> Option<Value> {
     let (kind, response_id, event_id, sequence, details) = match event {
         ProviderEventV1::ResponseStarted {
             response_id,
@@ -923,7 +937,7 @@ fn answer_user_prompt(
     Ok((user_prompt, aliases))
 }
 
-pub(crate) fn answer_context_snapshot_batch(
+pub fn answer_context_snapshot_batch(
     request: &RuntimeNativeStepRequest,
     model_name: &str,
 ) -> Result<GraphMutationBatchV2, String> {
@@ -1214,7 +1228,7 @@ pub(crate) fn answer_context_snapshot_batch(
     Ok(batch)
 }
 
-pub(crate) fn selection_context_snapshot_batch(
+pub fn selection_context_snapshot_batch(
     request: &RuntimeNativeStepRequest,
 ) -> Result<GraphMutationBatchV2, String> {
     let state = &request.state;
@@ -1481,7 +1495,7 @@ pub(crate) fn selection_context_snapshot_batch(
     Ok(batch)
 }
 
-pub(crate) fn selection_snapshot_is_enabled(request: &RuntimeNativeStepRequest) -> bool {
+pub fn selection_snapshot_is_enabled(request: &RuntimeNativeStepRequest) -> bool {
     matches!(
         request.state.get("evidence_selector"),
         None | Some(Value::Null)
@@ -1962,6 +1976,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn provider_uses_json_schema_and_restores_aliases_from_local_http_fixture() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2043,6 +2058,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn streaming_provider_normalizes_sse_into_the_existing_answer_contract() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2161,6 +2177,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn streaming_provider_accepts_shared_generic_request_and_emits_typed_events() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2267,6 +2284,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn generic_streaming_provider_rejects_unpinned_model_and_non_streaming_mode() {
         let provider = OpenAiCompatibleChatConfig::new(
             "http://127.0.0.1:1/v1/chat/completions",
@@ -2302,6 +2320,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn streaming_provider_rejects_length_terminated_structured_output_and_retries() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2418,6 +2437,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg(feature = "native-provider")]
     async fn streaming_provider_records_transport_failure_after_truncated_body() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

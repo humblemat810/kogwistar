@@ -867,6 +867,7 @@ dependencies = [
  "fs2",
  "jsonwebtoken",
  "kogwistar-contracts",
+ "kogwistar-conversation",
  "kogwistar-engine",
  "kogwistar-runtime",
  "kogwistar-store",
@@ -901,6 +902,20 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "kogwistar-conversation"
+version = "0.2.0"
+dependencies = [
+ "kogwistar-contracts",
+ "kogwistar-runtime",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
 ]
 
 [[package]]
