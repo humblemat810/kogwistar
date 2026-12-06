@@ -13,17 +13,14 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 import time
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 pytest.importorskip("sqlalchemy")
 
 import sqlalchemy as sa
-
 from kogwistar.engine_core.engine_postgres_meta import EnginePostgresMetaStore
 
 pytestmark = [pytest.mark.ci_full, pytest.mark.core]
