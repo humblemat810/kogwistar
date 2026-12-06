@@ -120,7 +120,7 @@ fn lane_message_from_row(row: &Map<String, Value>) -> StoreResult<ProjectedLaneM
     })
 }
 
-async fn lane_query<T: PgliteTransport>(
+pub(crate) async fn lane_query<T: PgliteTransport>(
     store: &PgliteStore<T>,
     sql: String,
     params: Vec<Value>,
