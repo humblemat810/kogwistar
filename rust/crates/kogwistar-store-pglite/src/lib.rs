@@ -11,8 +11,7 @@ use kogwistar_store::{
     MetadataFilter, NewEntityEvent,
 };
 use kogwistar_store_sql::graph::{
-    GRAPH_SCOPE_IDENTITY_CONFLICT_TARGET, graph_filter_sql, graph_scope_pairs, sql_text_literal,
-    vector_literal,
+    graph_filter_sql, graph_scope_pairs, sql_text_literal, vector_literal,
 };
 use kogwistar_store_sql::graph_schema::{graph_schema_sql, graph_scope_identity_index_sql};
 use kogwistar_store_sql::schema::schema_sql;
@@ -225,7 +224,17 @@ pub fn upsert_graph_projection_statement(
     };
     Ok(Statement {
         sql: format!(
-            "INSERT INTO {relation}(id, document, metadata, embedding) VALUES ($1, $2, $3::TEXT::JSONB, {embedding_cast}) ON CONFLICT {GRAPH_SCOPE_IDENTITY_CONFLICT_TARGET} DO UPDATE SET document = EXCLUDED.document, metadata = EXCLUDED.metadata, embedding = EXCLUDED.embedding, updated_at = NOW()"
+            "WITH missing AS ( \
+                 INSERT INTO {relation}(id, document, metadata, embedding) \
+                 SELECT $1::TEXT::VARCHAR, $2, $3::TEXT::JSONB, {embedding_cast} \
+                 WHERE NOT EXISTS (SELECT 1 FROM {relation} WHERE id = $1::TEXT::VARCHAR) \
+                 RETURNING id \
+               ), updated AS ( \
+                 UPDATE {relation} SET document = $2, metadata = $3::TEXT::JSONB, embedding = {embedding_cast}, updated_at = NOW() \
+                 WHERE id = $1::TEXT::VARCHAR \
+                 RETURNING id \
+               ) \
+               SELECT id FROM updated UNION ALL SELECT id FROM missing"
         ),
         params: vec![
             Value::String(record.id.clone()),
@@ -632,7 +641,8 @@ mod tests {
             upsert_graph_projection_statement("pglite_poc", "gke_nodes", &record, 3, false)
                 .expect("statement");
         assert!(statement.sql.contains("$4"));
-        assert!(statement.sql.contains("ON CONFLICT (id,"));
+        assert!(statement.sql.contains("WITH missing AS"));
+        assert!(statement.sql.contains("$1::TEXT::VARCHAR"));
         assert_eq!(statement.params.len(), 4);
         assert_eq!(statement.params[0], Value::String("node-a".to_owned()));
         assert!(

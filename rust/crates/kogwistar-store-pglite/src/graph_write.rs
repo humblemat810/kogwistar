@@ -61,7 +61,7 @@ impl<T: PgliteTransport> GraphWriteStore for PgliteStore<T> {
             message: error.to_string(),
         })?;
         self.transport()
-            .exec(&statement.sql)
+            .query(&statement)
             .await
             .map_err(|error| StoreError::Backend {
                 backend: "pglite".to_owned(),
