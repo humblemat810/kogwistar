@@ -1,3 +1,5 @@
+#![cfg(feature = "native")]
+
 //! The production agent runtime over the PGlite transport.
 //!
 //! The cases run against a real PGlite server, so the runtime exercises the
