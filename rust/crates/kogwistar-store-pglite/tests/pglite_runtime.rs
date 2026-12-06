@@ -3,9 +3,10 @@
 //! Native integration tests for PGlite runtime orchestration contracts.
 
 use kogwistar_store::{
-    ServerRunCreate, ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore,
-    WorkflowDesignDeltaWrite, WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore,
-    WorkflowDesignSnapshotWrite,
+    EventPruneStore, EventReadStore, EventWriteStore, GraphMutation, GraphMutationBatch,
+    GraphMutationStore, GraphScope, NewEntityEvent, NewIndexJob, ServerRunCreate,
+    ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore, WorkflowDesignDeltaWrite,
+    WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore, WorkflowDesignSnapshotWrite,
 };
 use kogwistar_store_pglite::store::PgliteStore;
 use kogwistar_store_pglite::transport::PgliteTransport;
@@ -150,5 +151,105 @@ async fn server_runs_and_workflow_design_history_round_trip() {
             .await
             .unwrap()
             .is_none()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn graph_mutations_are_atomic_and_replay_safe() {
+    let Ok(dsn) = std::env::var("PGLITE_DSN") else {
+        eprintln!("environment-blocked: PGLITE_DSN is not set; this case did not run");
+        return;
+    };
+    let transport = PgliteTcpTransport::connect(&dsn).await.unwrap();
+    let store = PgliteStore::new("pglite_mutation", transport).unwrap();
+    store
+        .transport()
+        .exec("DROP SCHEMA IF EXISTS pglite_mutation CASCADE")
+        .await
+        .unwrap();
+    store.ensure_schema(2).await.unwrap();
+    let scope = GraphScope {
+        namespace: "mutation-test".to_owned(),
+        workspace_id: None,
+        graph_space: None,
+    };
+    let node = kogwistar_store::GraphRecord {
+        id: "node-1".to_owned(),
+        document: Some(r#"{"id":"node-1"}"#.to_owned()),
+        metadata: serde_json::from_str(r#"{"namespace":"mutation-test"}"#).unwrap(),
+        embedding: Some(vec![1.0, 0.0]),
+    };
+    let mutation = GraphMutation {
+        scope: scope.clone(),
+        table: "gke_nodes".to_owned(),
+        entity_kind: "node".to_owned(),
+        event_id: "mutation-1".to_owned(),
+        op: "REPLACE".to_owned(),
+        payload: serde_json::from_str(r#"{"id":"node-1"}"#).unwrap(),
+        record: node,
+        embedding_dim: 2,
+    };
+    let applied = GraphMutationStore::apply_graph_mutation(&store, mutation.clone())
+        .await
+        .unwrap();
+    assert!(applied.inserted);
+    let replay = GraphMutationStore::apply_graph_mutation(&store, mutation.clone())
+        .await
+        .unwrap();
+    assert!(!replay.inserted);
+    assert!(!replay.mutated);
+
+    let mut replacement = mutation.clone();
+    replacement.event_id = "mutation-2".to_owned();
+    let mut edge = replacement.record.clone();
+    edge.id = "edge-1".to_owned();
+    edge.metadata = serde_json::from_str(r#"{"namespace":"mutation-test"}"#).unwrap();
+    replacement.entity_kind = "edge".to_owned();
+    replacement.table = "gke_edges".to_owned();
+    replacement.record = edge;
+    replacement.payload = serde_json::from_str(r#"{"id":"edge-1"}"#).unwrap();
+    let batch = GraphMutationStore::apply_graph_mutations_with_index_jobs_atomic(
+        &store,
+        GraphMutationBatch {
+            mutations: vec![replacement],
+            index_jobs: vec![NewIndexJob {
+                job_id: "mutation-index-job".to_owned(),
+                namespace: "mutation-test".to_owned(),
+                entity_kind: "node".to_owned(),
+                entity_id: "node-1".to_owned(),
+                index_kind: "node_embedding".to_owned(),
+                op: "UPSERT".to_owned(),
+                payload_json: None,
+                max_retries: 2,
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(batch.len(), 1);
+    assert!(batch[0].mutated);
+
+    EventWriteStore::append_entity_event(
+        &store,
+        "mutation-test",
+        NewEntityEvent {
+            event_id: "prune-event".to_owned(),
+            entity_kind: "node".to_owned(),
+            entity_id: "node-prune".to_owned(),
+            op: "UPSERT".to_owned(),
+            payload: serde_json::from_str(r#"{}"#).unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    let pruned = EventPruneStore::prune_entity_events_after(&store, "mutation-test", 2)
+        .await
+        .unwrap();
+    assert_eq!(pruned, 1);
+    assert_eq!(
+        EventReadStore::latest_event_seq(&store, "mutation-test")
+            .await
+            .unwrap(),
+        2
     );
 }

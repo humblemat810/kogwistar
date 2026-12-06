@@ -21,6 +21,8 @@ use kogwistar_store_sql::{GraphTableNames, qualified};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
+pub mod auth;
+pub mod graph_mutation;
 pub mod graph_read;
 pub mod graph_write;
 pub mod queue;

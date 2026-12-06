@@ -15,6 +15,7 @@
 //!   cargo test -p kogwistar-store-pglite --features native --test pglite_workload
 //! ```
 
+use kogwistar_store_pglite::transport::PgliteTransport;
 use kogwistar_store_pglite::transport::tcp::PgliteTcpTransport;
 use kogwistar_store_pglite::workload::run_workflow_graph_workload;
 
@@ -26,6 +27,9 @@ async fn default_workflow_graph_round_trips_and_is_consistent()
         return Ok(());
     };
     let transport = PgliteTcpTransport::connect(&dsn).await?;
+    transport
+        .exec("DROP SCHEMA IF EXISTS pglite_workload CASCADE")
+        .await?;
     let report = run_workflow_graph_workload(&transport, "pglite_workload").await?;
 
     assert_eq!(report.workflow_id, "wf-graph-contract");

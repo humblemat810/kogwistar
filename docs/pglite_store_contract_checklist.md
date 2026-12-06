@@ -7,9 +7,9 @@
 | 1 | `GraphReadStore`, `GraphWriteStore`, `VectorCollectionStore`, `NodeIndexStore` | PASS | `crates/kogwistar-store-pglite/src/graph_read.rs`, `graph_write.rs`; native browser-path matrix 7/7 PASS |
 | 2 | `IndexJobReadStore`, `IndexJobWriteStore`, `LaneMessageReadStore`, `LaneMessageWriteStore` | PASS | `crates/kogwistar-store-pglite/src/queue.rs`; native `pglite_queue` matrix 2/2 PASS |
 | 3 | `ServerRunReadStore`, `ServerRunWriteStore`, `WorkflowDesignHistoryReadStore`, `WorkflowDesignHistoryWriteStore` | PASS | `crates/kogwistar-store-pglite/src/runtime.rs`; native `pglite_runtime` matrix 1/1 PASS |
-| 4 | `GraphMutationStore`, `DocumentStore`, `EventPruneStore`, `AuthIdentityStore` | TODO | Closing gap for the full Postgres/SQLite store contract |
+| 4 | `GraphMutationStore`, `DocumentStore`, `EventPruneStore`, `AuthIdentityStore` | PASS | `graph_mutation.rs`, `graph_write.rs`, `auth.rs`; native `pglite_runtime` 2/2 and `pglite_auth` 1/1 PASS |
 
-Progress: 3 of 4 frozen slices PASS. Do not report full parity until all four are PASS.
+Progress: 4 of 4 frozen slices PASS. Document rollback remains fail-closed and is tracked as a separate capability.
 
 ## Slice 1 Evidence
 
@@ -68,3 +68,25 @@ Semantics retained:
 - Server-run create, event append/read, update, list filtering, and cancel-request behavior are covered.
 - Workflow-design snapshot and reversible delta reads are version/schema-version scoped.
 - Snapshot and delta replacement upserts and clears return no partial reads.
+
+## Slice 4 Evidence
+
+Commands:
+
+```powershell
+PGLITE_DSN="host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres" `
+  cargo test -p kogwistar-store-pglite --features native --test pglite_runtime --locked
+PGLITE_DSN="host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres" `
+  cargo test -p kogwistar-store-pglite --features native --test pglite_auth --locked
+```
+
+Frozen cases: `graph_mutations_are_atomic_and_replay_safe`,
+`server_runs_and_workflow_design_history_round_trip`,
+`auth_identity_resolves_and_replays_external_users`.
+
+Semantics retained:
+
+- Graph mutations validate replay equality, commit events/projections/index jobs in one transaction, and declare atomic-batch-with-index-jobs capability.
+- Document projection lookup, upsert, scoped delete, and source-document group delete work; rollback remains unsupported rather than silently partial.
+- Event pruning is namespace-scoped and returns the exact deleted count.
+- Auth identity schema, lookup, external identity replay, workflow ACL role, and advisory-locked resolution are covered.
