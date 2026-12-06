@@ -82,6 +82,7 @@ PGLITE_DSN="host=127.0.0.1 port=5432 user=postgres password=postgres dbname=post
 
 Frozen cases: `graph_mutations_are_atomic_and_replay_safe`,
 `server_runs_and_workflow_design_history_round_trip`,
+`document_projections_scope_and_delete_by_source`,
 `auth_identity_resolves_and_replays_external_users`.
 
 Semantics retained:

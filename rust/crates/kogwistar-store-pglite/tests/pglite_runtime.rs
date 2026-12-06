@@ -3,17 +3,21 @@
 //! Native integration tests for PGlite runtime orchestration contracts.
 
 use kogwistar_store::{
-    EventPruneStore, EventReadStore, EventWriteStore, GraphMutation, GraphMutationBatch,
-    GraphMutationStore, GraphScope, NewEntityEvent, NewIndexJob, ServerRunCreate,
-    ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore, WorkflowDesignDeltaWrite,
-    WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore, WorkflowDesignSnapshotWrite,
+    DocumentProjectionUpsert, DocumentStore, EventPruneStore, EventReadStore, EventWriteStore,
+    GraphMutation, GraphMutationBatch, GraphMutationStore, GraphRecord, GraphScope, NewEntityEvent,
+    NewIndexJob, ServerRunCreate, ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore,
+    WorkflowDesignDeltaWrite, WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore,
+    WorkflowDesignSnapshotWrite,
 };
 use kogwistar_store_pglite::store::PgliteStore;
 use kogwistar_store_pglite::transport::PgliteTransport;
 use kogwistar_store_pglite::transport::tcp::PgliteTcpTransport;
 
+static PG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test(flavor = "multi_thread")]
 async fn server_runs_and_workflow_design_history_round_trip() {
+    let _pglite_lock = PG_LOCK.lock().await;
     let Ok(dsn) = std::env::var("PGLITE_DSN") else {
         eprintln!("environment-blocked: PGLITE_DSN is not set; this case did not run");
         return;
@@ -156,6 +160,7 @@ async fn server_runs_and_workflow_design_history_round_trip() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn graph_mutations_are_atomic_and_replay_safe() {
+    let _pglite_lock = PG_LOCK.lock().await;
     let Ok(dsn) = std::env::var("PGLITE_DSN") else {
         eprintln!("environment-blocked: PGLITE_DSN is not set; this case did not run");
         return;
@@ -251,5 +256,66 @@ async fn graph_mutations_are_atomic_and_replay_safe() {
             .await
             .unwrap(),
         2
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn document_projections_scope_and_delete_by_source() {
+    let _pglite_lock = PG_LOCK.lock().await;
+    let Ok(dsn) = std::env::var("PGLITE_DSN") else {
+        eprintln!("environment-blocked: PGLITE_DSN is not set; this case did not run");
+        return;
+    };
+    let transport = PgliteTcpTransport::connect(&dsn).await.unwrap();
+    let store = PgliteStore::new("pglite_documents", transport).unwrap();
+    store
+        .transport()
+        .exec("DROP SCHEMA IF EXISTS pglite_documents CASCADE")
+        .await
+        .unwrap();
+    store.ensure_schema(1).await.unwrap();
+    let scope = GraphScope {
+        namespace: "document-test".to_owned(),
+        workspace_id: Some("workspace-1".to_owned()),
+        graph_space: None,
+    };
+    let record = GraphRecord {
+        id: "document-1".to_owned(),
+        document: Some(r#"{"source":"source-1"}"#.to_owned()),
+        metadata: serde_json::from_str(
+            r#"{"namespace":"document-test","workspace_id":"workspace-1","doc_id":"source-1"}"#,
+        )
+        .unwrap(),
+        embedding: Some(vec![1.0]),
+    };
+    DocumentStore::upsert_document_projection(
+        &store,
+        DocumentProjectionUpsert {
+            scope: scope.clone(),
+            record,
+            embedding_dim: 1,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        DocumentStore::document_projection_ids(
+            &store,
+            scope.clone(),
+            vec!["document-1".to_owned()]
+        )
+        .await
+        .unwrap(),
+        vec!["document-1".to_owned()]
+    );
+    assert_eq!(
+        DocumentStore::delete_document_projections_by_source_id(
+            &store,
+            scope,
+            "source-1".to_owned()
+        )
+        .await
+        .unwrap(),
+        vec!["document-1".to_owned()]
     );
 }
