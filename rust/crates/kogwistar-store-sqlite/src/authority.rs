@@ -1,7 +1,9 @@
 use super::*;
 
+#[cfg(not(target_arch = "wasm32"))]
 use fs2::FileExt;
 
+#[cfg(not(target_arch = "wasm32"))]
 static PROCESS_AUTHORITY_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Weak<File>>>> = OnceLock::new();
 static DATABASE_INITIALIZATION_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Weak<Mutex<()>>>>> =
     OnceLock::new();
@@ -23,9 +25,10 @@ pub(super) fn database_initialization_lock(database: &Path) -> Arc<Mutex<()>> {
 
 #[derive(Debug)]
 struct AuthorityLockHandle {
-    _file: Arc<File>,
+    _file: Option<Arc<File>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn acquire_authority_lock_handle(
     lock_path: PathBuf,
     _authority_key: &str,
@@ -39,7 +42,7 @@ fn acquire_authority_lock_handle(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(file) = active.get(&own_path).and_then(Weak::upgrade) {
-        return Ok(AuthorityLockHandle { _file: file });
+        return Ok(AuthorityLockHandle { _file: Some(file) });
     }
 
     let gate = OpenOptions::new()
@@ -74,7 +77,22 @@ fn acquire_authority_lock_handle(
     FileExt::unlock(&gate)?;
     let file = Arc::new(file);
     active.insert(own_path, Arc::downgrade(&file));
-    Ok(AuthorityLockHandle { _file: file })
+    Ok(AuthorityLockHandle { _file: Some(file) })
+}
+
+/// The browser authority.
+///
+/// A browser database lives in the origin's own storage. No second process
+/// can reach it, so the origin is the authority and there is no file to lock.
+/// The invariant the native lock protects, one owner per database, holds
+/// because the browser gives one context per origin.
+#[cfg(target_arch = "wasm32")]
+fn acquire_authority_lock_handle(
+    _lock_path: PathBuf,
+    _authority_key: &str,
+    _display_path: &Path,
+) -> SqliteStoreResult<AuthorityLockHandle> {
+    Ok(AuthorityLockHandle { _file: None })
 }
 
 #[derive(Debug)]

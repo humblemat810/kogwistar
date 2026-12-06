@@ -541,6 +541,10 @@ jobs:
         working-directory: rust
         run: |
           cargo build --target wasm32-unknown-unknown -p kogwistar-wasm --locked
+          # The SQLite store no longer carries the file lock in a browser
+          # build, so it has to compile for the browser target. It needs a C
+          # toolchain for the SQLite amalgamation.
+          cargo build --target wasm32-unknown-unknown -p kogwistar-store-sqlite --locked
           rm -rf ../scripts/pglite/browser/pkg
           mkdir -p ../scripts/pglite/browser/pkg
           wasm-bindgen target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm \
@@ -576,6 +580,18 @@ jobs:
         env:
           PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
         run: cargo test -p kogwistar-store-pglite --features native --test pglite_workload --locked
+
+      - name: Run the PGlite browser path matrix
+        working-directory: rust
+        env:
+          PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
+        run: cargo test -p kogwistar-store-pglite --features native --test pglite_browser_path --locked
+
+      - name: Run the agent runtime matrix
+        working-directory: rust
+        env:
+          PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
+        run: cargo test -p kogwistar-agent-pglite --features native --test runtime --locked
 
   rust-interop-server:
     needs: changed-files

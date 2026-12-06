@@ -10,14 +10,19 @@ kogwistar-contracts = { path = "../kogwistar-contracts" }
 kogwistar-engine = { path = "../kogwistar-engine" }
 kogwistar-runtime = { path = "../kogwistar-runtime" }
 kogwistar-store = { path = "../kogwistar-store" }
-fs2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 rusqlite.workspace = true
 uuid.workspace = true
-winapi.workspace = true
 
 # The browser has no OS entropy source, so uuid needs the JavaScript one.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 uuid = { workspace = true, features = ["js"] }
+
+# The file lock is a platform integration. The native path uses an operating
+# system file lock; a browser has no file to lock, so the browser authority is
+# the origin itself.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+fs2.workspace = true
+winapi.workspace = true

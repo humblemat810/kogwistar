@@ -1,0 +1,23 @@
+﻿[package]
+name = "kogwistar-agent-pglite"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# The native socket transport. The browser uses the wasm-bindgen transport, so
+# the crate itself needs no feature for the browser target.
+native = ["kogwistar-store-pglite/native"]
+
+[dependencies]
+kogwistar-agent = { path = "../kogwistar-agent" }
+kogwistar-contracts = { path = "../kogwistar-contracts" }
+kogwistar-store = { path = "../kogwistar-store" }
+kogwistar-store-pglite = { path = "../kogwistar-store-pglite" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
