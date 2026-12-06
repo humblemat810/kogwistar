@@ -143,17 +143,17 @@ build of those crates.
 **Baseline before implementation.** WR-4.1 and WR-4.2 PASS. WR-4.3 and
 WR-4.4 FAIL.
 
-**Result.** 3 of 4 frozen cases pass. WR-4.3 is unrun locally.
+**Result.** PASS. 4 of 4 frozen cases pass.
 
 - WR-4.1 PASS: the native authority tests pass, including
   `standalone_rust_process_shares_same_implementation_authority` and
   `concurrent_file_identity_replacement_has_one_active_winner`.
 - WR-4.2 PASS: the short-ID tests pass.
-- WR-4.3 **UNRUN locally**: the build now reaches the SQLite amalgamation,
-  which needs a C toolchain for the browser target. This machine has no
-  `clang`, so the case could not be executed here. It is now a CI step in the
-  `PGlite browser proof` job, which runs on a runner that has the toolchain.
-  An unrun case is not a pass.
+- WR-4.3 PASS in CI: the build reaches the SQLite amalgamation, which needs
+  a C toolchain for the browser target. This machine has no `clang`, so the
+  case could not be executed locally; it is a CI step in the
+  `PGlite browser proof` job, and that step passed on the runner that has the
+  toolchain.
 - WR-4.4 PASS: `cargo tree -p kogwistar-store-sqlite --target
   wasm32-unknown-unknown -i fs2` reports nothing to print. `winapi` is
   absent from the browser tree for the same reason.
@@ -183,4 +183,4 @@ behind a seam; it does not claim those crates are browser-compatible.
 | WR-1 | 4 | 4 | 0 | 0 | PASS |
 | WR-2 | 3 | 3 | 0 | 0 | PASS |
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
-| WR-4 | 4 | 3 | 0 | 1 | PARTIAL (WR-4.3 unrun locally, gated in CI) |
+| WR-4 | 4 | 4 | 0 | 0 | PASS |
