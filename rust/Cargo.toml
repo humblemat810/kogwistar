@@ -13,6 +13,7 @@ members = [
     "crates/kogwistar-store-sql",
     "crates/kogwistar-store-chroma",
     "crates/kogwistar-agent",
+    "crates/kogwistar-agent-pglite",
     "crates/kogwistar-store-pglite",
     "crates/kogwistar-wasm",
 ]

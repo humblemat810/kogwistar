@@ -63,6 +63,16 @@ pub fn is_hyperedge(source_ids: &[String], target_ids: &[String]) -> bool {
 pub fn parse_default_workflow_graph() -> Result<WorkflowGraph, String> {
     let fixture: Value =
         serde_json::from_str(DEFAULT_WORKFLOW_GRAPH_FIXTURE).map_err(|error| error.to_string())?;
+    parse_workflow_graph(&fixture)
+}
+
+/// Parse a workflow design payload into its graph projection records.
+///
+/// The payload is the shared kogwistar workflow design contract: it carries a
+/// `workflow_id` and an `expected` section with the design's `nodes` and
+/// `edges`. The default fixture is one instance of this contract, so the
+/// browser and the native path parse the same shape.
+pub fn parse_workflow_graph(fixture: &Value) -> Result<WorkflowGraph, String> {
     let workflow_id = fixture
         .get("workflow_id")
         .and_then(Value::as_str)

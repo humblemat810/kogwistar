@@ -101,6 +101,22 @@ implementation. Only `kogwistar-agent/tests/agent_surface.rs` defines a
 **Baseline before implementation.** WR-3.1 to WR-3.3 do not exist (the crate
 does not exist). WR-3.4 FAIL.
 
+**Result.** PASS. 4 of 4 frozen cases pass.
+
+- WR-3.1 PASS, WR-3.2 PASS, WR-3.3 PASS, WR-3.4 PASS.
+- The runtime executes the shared workflow design graph: it parses the design
+  with the shared graph parser, appends one durable entity event per node and
+  per edge, materializes the graph projection, and carries the agent
+  authority context into the result.
+- The native socket transport had to become cloneable, because
+  `WorkflowRuntimeLike::run` borrows the runtime and moves the work into a
+  future. The transport already held an `Arc<Client>`, and the browser
+  transport was already cloneable, so this only removed an asymmetry.
+- The regression batch passes: contracts, store, engine, agent, store-pglite
+  and the new crate.
+- CI runs both matrices in the `pglite-browser` job, against the PGlite
+  server it already starts.
+
 **Architecture.** The implementation lives in a new crate
 `kogwistar-agent-pglite`, so `kogwistar-agent` does not depend on a concrete
 store backend and `kogwistar-store-pglite` does not depend on the agent
@@ -140,5 +156,5 @@ behind a seam; it does not claim those crates are browser-compatible.
 |-------|---------------|--------|--------|-------|-------|
 | WR-1 | 4 | 4 | 0 | 0 | PASS |
 | WR-2 | 3 | 3 | 0 | 0 | PASS |
-| WR-3 | 4 | - | - | - | NOT STARTED |
+| WR-3 | 4 | 4 | 0 | 0 | PASS |
 | WR-4 | 4 | - | - | - | NOT STARTED |

@@ -11,6 +11,11 @@ use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, NoTls, Row};
 
 /// A PGlite transport that talks the Postgres wire protocol over TCP.
+///
+/// The transport is cloneable because the connection is shared. A host that
+/// borrows the transport in a `&self` method and moves the work into a future
+/// has to clone it, and the browser transport is already cloneable.
+#[derive(Clone)]
 pub struct PgliteTcpTransport {
     client: Arc<Client>,
 }

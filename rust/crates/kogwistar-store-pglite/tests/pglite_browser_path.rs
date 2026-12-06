@@ -95,6 +95,42 @@ fn temporary_data_dir(label: &str) -> PathBuf {
     path
 }
 
+/// The database the cases run against.
+///
+/// CI already starts a PGlite server and exports `PGLITE_DSN`. When the
+/// variable is not set, the test starts its own server.
+struct Target {
+    server: Option<PgliteServer>,
+    transport: PgliteTcpTransport,
+}
+
+impl Target {
+    /// Open the target, starting a server when the environment does not
+    /// provide one.
+    async fn open(label: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        if let Ok(dsn) = std::env::var("PGLITE_DSN") {
+            return Ok(Self {
+                server: None,
+                transport: PgliteTcpTransport::connect(&dsn).await?,
+            });
+        }
+        let data_dir = temporary_data_dir(label);
+        let Some(server) = PgliteServer::start(&data_dir, PORT) else {
+            return Err(
+                "the PGlite server is not available; install the scripts/pglite node dependencies or set PGLITE_DSN"
+                    .into(),
+            );
+        };
+        let dsn =
+            format!("host=127.0.0.1 port={PORT} user=postgres password=postgres dbname=postgres");
+        let transport = PgliteTcpTransport::connect(&dsn).await?;
+        Ok(Self {
+            server: Some(server),
+            transport,
+        })
+    }
+}
+
 /// Build a projection record with the given metadata.
 fn record(id: &str, metadata: Map<String, Value>) -> GraphRecord {
     GraphRecord {
@@ -317,17 +353,8 @@ async fn a_namespace_only_projection_record_can_be_deleted(
 /// The browser path matrix.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_pglite_browser_path_matrix() {
-    let data_dir = temporary_data_dir("matrix");
-    let Some(server) = PgliteServer::start(&data_dir, PORT) else {
-        eprintln!("environment-blocked: the PGlite server dependencies are not installed");
-        return;
-    };
-
-    let dsn = format!("host=127.0.0.1 port={PORT} user=postgres password=postgres dbname=postgres");
-    let transport = PgliteTcpTransport::connect(&dsn)
-        .await
-        .expect("the native pglite transport");
-    let store = PgliteStore::new("browser_path", transport).expect("the pglite store");
+    let target = Target::open("matrix").await.expect("the pglite target");
+    let store = PgliteStore::new("browser_path", target.transport).expect("the pglite store");
     store.ensure_schema(3).await.expect("the graph schema");
 
     drop_pgvector(&store).await;
@@ -364,7 +391,9 @@ async fn the_pglite_browser_path_matrix() {
     )
     .await;
 
-    server.stop();
+    if let Some(server) = target.server {
+        server.stop();
+    }
     assert!(
         failures.is_empty(),
         "{} browser path case(s) failed: {}",
