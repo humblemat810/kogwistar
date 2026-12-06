@@ -978,8 +978,8 @@ where
 mod tests {
     use super::*;
     use kogwistar_store::{
-        DistanceMetric, GraphReadStore, GraphWriteStore, IndexJobReadStore, MetadataFilter,
-        NewIndexJob, VectorMatch, VectorQuery,
+        DistanceMetric, GraphEntityKind, GraphProjectionWriteStore, GraphReadStore,
+        GraphWriteStore, IndexJobReadStore, MetadataFilter, NewIndexJob, VectorMatch, VectorQuery,
     };
     use kogwistar_store_memory::InMemoryStore;
     use std::sync::{
@@ -1037,6 +1037,39 @@ mod tests {
 
         async fn delete_graph_record(&self, namespace: &str, id: &str) -> StoreResult<bool> {
             self.inner.delete_graph_record(namespace, id).await
+        }
+    }
+
+    impl GraphProjectionWriteStore for FailOnceGraph {
+        async fn upsert_graph_projection_record(
+            &self,
+            namespace: &str,
+            entity_kind: &str,
+            record: GraphRecord,
+        ) -> StoreResult<()> {
+            let kind = match entity_kind {
+                "node" => GraphEntityKind::Node,
+                "edge" => GraphEntityKind::Edge,
+                _ => {
+                    return Err(StoreError::Backend {
+                        backend: "test-graph".to_owned(),
+                        message: "graph projection entity kind must be 'node' or 'edge'".to_owned(),
+                    });
+                }
+            };
+            self.upsert_graph_record_of_kind(namespace, kind, record)
+                .await
+        }
+
+        async fn delete_graph_projection_record(
+            &self,
+            namespace: &str,
+            entity_kind: &str,
+            id: &str,
+        ) -> StoreResult<bool> {
+            self.inner
+                .delete_graph_projection_record(namespace, entity_kind, id)
+                .await
         }
     }
 

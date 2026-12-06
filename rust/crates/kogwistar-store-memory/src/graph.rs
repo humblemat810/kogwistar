@@ -277,6 +277,29 @@ impl GraphWriteStore for InMemoryStore {
     }
 }
 
+impl GraphProjectionWriteStore for InMemoryStore {
+    async fn upsert_graph_projection_record(
+        &self,
+        namespace: &str,
+        entity_kind: &str,
+        record: GraphRecord,
+    ) -> StoreResult<()> {
+        let kind = projection_entity_kind(entity_kind)?;
+        self.upsert_graph_record_of_kind(namespace, kind, record)
+            .await
+    }
+
+    async fn delete_graph_projection_record(
+        &self,
+        namespace: &str,
+        entity_kind: &str,
+        id: &str,
+    ) -> StoreResult<bool> {
+        let kind = projection_entity_kind(entity_kind)?;
+        self.delete_graph_record_of_kind(namespace, kind, id).await
+    }
+}
+
 impl GraphMutationStore for InMemoryStore {
     fn graph_authority_capability(&self) -> GraphAuthorityCapability {
         GraphAuthorityCapability::AtomicBatchWithIndexJobs

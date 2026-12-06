@@ -4,17 +4,17 @@ use kogwistar_store::{
     AcceptedIndexJobResult, AppendedEvent, AppliedGraphMutation, DistanceMetric, EntityEvent,
     EventPruneStore, EventReadStore, EventWriteStore, GraphAuthorityCapability, GraphEntityKind,
     GraphMutation, GraphMutationBatch, GraphMutationStore, GraphProjectionPageRead,
-    GraphProjectionRead, GraphProjectionVectorQuery, GraphReadStore, GraphRecord, GraphScope,
-    GraphWriteStore, IndexJob, IndexJobReadStore, IndexJobWriteStore, LaneMessageClaimFilter,
-    LaneMessageFilter, LaneMessageReadStore, LaneMessageWriteStore, MetadataFilter,
-    NamedProjection, NamedProjectionCas, NamedProjectionWrite, NewEntityEvent, NewIndexJob,
-    NewProjectedLaneMessage, NodeIndexStore, ProjectedLaneMessage, ProjectionReadStore,
-    ProjectionWriteStore, ReplayCursor, ServerRun, ServerRunCreate, ServerRunEvent,
-    ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore, StoreError, StoreResult,
-    VectorCollectionStore, VectorMatch, VectorQuery, WorkflowDesignDelta, WorkflowDesignDeltaWrite,
-    WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore, WorkflowDesignSnapshot,
-    WorkflowDesignSnapshotWrite, integer_timestamp, timestamp_i64, validate_graph_mutation,
-    validate_graph_mutation_batch, validate_graph_mutation_replay,
+    GraphProjectionRead, GraphProjectionVectorQuery, GraphProjectionWriteStore, GraphReadStore,
+    GraphRecord, GraphScope, GraphWriteStore, IndexJob, IndexJobReadStore, IndexJobWriteStore,
+    LaneMessageClaimFilter, LaneMessageFilter, LaneMessageReadStore, LaneMessageWriteStore,
+    MetadataFilter, NamedProjection, NamedProjectionCas, NamedProjectionWrite, NewEntityEvent,
+    NewIndexJob, NewProjectedLaneMessage, NodeIndexStore, ProjectedLaneMessage,
+    ProjectionReadStore, ProjectionWriteStore, ReplayCursor, ServerRun, ServerRunCreate,
+    ServerRunEvent, ServerRunReadStore, ServerRunUpdate, ServerRunWriteStore, StoreError,
+    StoreResult, VectorCollectionStore, VectorMatch, VectorQuery, WorkflowDesignDelta,
+    WorkflowDesignDeltaWrite, WorkflowDesignHistoryReadStore, WorkflowDesignHistoryWriteStore,
+    WorkflowDesignSnapshot, WorkflowDesignSnapshotWrite, integer_timestamp, timestamp_i64,
+    validate_graph_mutation, validate_graph_mutation_batch, validate_graph_mutation_replay,
 };
 
 pub type GraphNodeEdgeVectorSnapshot = (Vec<GraphRecord>, Vec<GraphRecord>, Vec<Vec<VectorMatch>>);
@@ -225,6 +225,16 @@ fn graph_kind_name(kind: GraphEntityKind) -> &'static str {
     match kind {
         GraphEntityKind::Node => "node",
         GraphEntityKind::Edge => "edge",
+    }
+}
+fn projection_entity_kind(entity_kind: &str) -> StoreResult<GraphEntityKind> {
+    match entity_kind {
+        "node" => Ok(GraphEntityKind::Node),
+        "edge" => Ok(GraphEntityKind::Edge),
+        _ => Err(StoreError::Backend {
+            backend: "memory-graph-projection".to_owned(),
+            message: "graph projection entity kind must be 'node' or 'edge'".to_owned(),
+        }),
     }
 }
 fn now_seconds() -> i64 {
