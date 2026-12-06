@@ -541,6 +541,10 @@ jobs:
         working-directory: rust
         run: |
           cargo build --target wasm32-unknown-unknown -p kogwistar-wasm --locked
+          # The SQLite store no longer carries the file lock in a browser
+          # build, so it has to compile for the browser target. It needs a C
+          # toolchain for the SQLite amalgamation.
+          cargo build --target wasm32-unknown-unknown -p kogwistar-store-sqlite --locked
           rm -rf ../scripts/pglite/browser/pkg
           mkdir -p ../scripts/pglite/browser/pkg
           wasm-bindgen target/wasm32-unknown-unknown/debug/kogwistar_wasm.wasm \

@@ -143,6 +143,32 @@ build of those crates.
 **Baseline before implementation.** WR-4.1 and WR-4.2 PASS. WR-4.3 and
 WR-4.4 FAIL.
 
+**Result.** 3 of 4 frozen cases pass. WR-4.3 is unrun locally.
+
+- WR-4.1 PASS: the native authority tests pass, including
+  `standalone_rust_process_shares_same_implementation_authority` and
+  `concurrent_file_identity_replacement_has_one_active_winner`.
+- WR-4.2 PASS: the short-ID tests pass.
+- WR-4.3 **UNRUN locally**: the build now reaches the SQLite amalgamation,
+  which needs a C toolchain for the browser target. This machine has no
+  `clang`, so the case could not be executed here. It is now a CI step in the
+  `PGlite browser proof` job, which runs on a runner that has the toolchain.
+  An unrun case is not a pass.
+- WR-4.4 PASS: `cargo tree -p kogwistar-store-sqlite --target
+  wasm32-unknown-unknown -i fs2` reports nothing to print. `winapi` is
+  absent from the browser tree for the same reason.
+
+The file lock is now a platform integration. The native path keeps the
+operating system file lock unchanged. The browser authority is the origin
+itself: a browser database lives in the origin's own storage, so no second
+process can reach it and the one-owner-per-database invariant holds without
+a file to lock.
+
+The `kogwistar-api` crate still carries `fs2`. It is a native crate: the
+axum server and the tokio `net` runtime cannot exist in a browser, so the
+lock is not a browser blocker for any layer that exists. Removing it there
+would only make a native-only crate look portable.
+
 **Scope note.** `kogwistar-store-sqlite` and `kogwistar-api` remain
 native-only for other reasons (`rusqlite` build requirements, `tokio` `net`).
 This slice removes the `fs2` blocker and makes the lock semantics explicit
@@ -157,4 +183,4 @@ behind a seam; it does not claim those crates are browser-compatible.
 | WR-1 | 4 | 4 | 0 | 0 | PASS |
 | WR-2 | 3 | 3 | 0 | 0 | PASS |
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
-| WR-4 | 4 | - | - | - | NOT STARTED |
+| WR-4 | 4 | 3 | 0 | 1 | PARTIAL (WR-4.3 unrun locally, gated in CI) |
