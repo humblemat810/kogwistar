@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 pub mod graph_read;
+pub mod graph_write;
 pub mod store;
 pub mod transport;
 pub mod workflow_graph;

@@ -13,15 +13,15 @@ use std::future::Future;
 use std::pin::Pin;
 
 use kogwistar_store::{
-    AppendedEvent, EntityEvent, EventReadStore, EventWriteStore, GraphProjectionWriteStore,
-    GraphRecord, GraphScope, NamedProjection, NamedProjectionWrite, NewEntityEvent,
-    ProjectionReadStore, ProjectionWriteStore, ReplayCursor, StoreError, StoreResult,
+    AppendedEvent, EntityEvent, EventReadStore, EventWriteStore, NamedProjection,
+    NamedProjectionWrite, NewEntityEvent, ProjectionReadStore, ProjectionWriteStore, ReplayCursor,
+    StoreError, StoreResult,
 };
 use kogwistar_store_sql::events::{
     advance_replay_cursor_sql, append_entity_event_sql, entity_event_by_id_sql,
     latest_event_seq_sql, next_event_seq_sql, replay_cursor_sql, replay_events_sql,
 };
-use kogwistar_store_sql::graph::{graph_scope_identity_predicate, sql_text_literal};
+use kogwistar_store_sql::graph::sql_text_literal;
 use kogwistar_store_sql::projections::{
     clear_named_projection_sql, named_projection_sql, named_projections_sql,
     replace_named_projection_sql,
@@ -203,7 +203,7 @@ fn named_projection_from_row(row: &Map<String, Value>) -> StoreResult<NamedProje
 }
 
 /// A canonical tombstone marks a projection as removable.
-fn canonical_tombstone_present(metadata: &Map<String, Value>) -> bool {
+pub(crate) fn canonical_tombstone_present(metadata: &Map<String, Value>) -> bool {
     matches!(
         metadata.get("lifecycle_status").and_then(Value::as_str),
         Some("tombstoned") | Some("deleted")
@@ -511,140 +511,6 @@ impl<T: PgliteTransport> ProjectionWriteStore for PgliteStore<T> {
         )
         .await?;
         Ok(())
-    }
-}
-
-impl<T: PgliteTransport> GraphProjectionWriteStore for PgliteStore<T> {
-    async fn upsert_graph_projection_record(
-        &self,
-        namespace: &str,
-        entity_kind: &str,
-        record: GraphRecord,
-    ) -> StoreResult<()> {
-        require_namespace(namespace)?;
-        if record.id.is_empty() {
-            return Err(StoreError::EmptyRecordId);
-        }
-        let table = match entity_kind {
-            "node" => "gke_nodes",
-            "edge" => "gke_edges",
-            _ => {
-                return Err(StoreError::InvalidEntityEventPayload {
-                    message: "projection upsert supports node or edge only".to_owned(),
-                });
-            }
-        };
-        let embedding =
-            record
-                .embedding
-                .as_ref()
-                .ok_or_else(|| StoreError::InvalidEntityEventPayload {
-                    message: "embedding promotion requires a non-empty vector".to_owned(),
-                })?;
-        if embedding.is_empty() {
-            return Err(StoreError::InvalidEntityEventPayload {
-                message: "embedding promotion requires a non-empty vector".to_owned(),
-            });
-        }
-        // The shared statement builder carries the pgvector flag. This store
-        // creates a pgvector-free schema, so the write must not cast to
-        // `vector`: the in-page browser PGlite has no pgvector extension and
-        // the cast would fail with `type "vector" does not exist`. The stored
-        // bytes are the same vector literal text either way.
-        let mut metadata = record.metadata.clone();
-        metadata
-            .entry("namespace".to_owned())
-            .or_insert_with(|| Value::String(namespace.to_owned()));
-        let statement = crate::upsert_graph_projection_statement(
-            &self.tables.schema,
-            table,
-            &GraphRecord {
-                id: record.id.clone(),
-                document: record.document.clone(),
-                metadata,
-                embedding: Some(embedding.clone()),
-            },
-            embedding.len(),
-            false,
-        )
-        .map_err(|error| StoreError::Backend {
-            backend: "pglite".to_owned(),
-            message: error.to_string(),
-        })?;
-        self.exec(&statement.sql, &statement.params).await?;
-        Ok(())
-    }
-
-    async fn delete_graph_projection_record(
-        &self,
-        namespace: &str,
-        entity_kind: &str,
-        id: &str,
-    ) -> StoreResult<bool> {
-        require_namespace(namespace)?;
-        if id.is_empty() {
-            return Err(StoreError::EmptyRecordId);
-        }
-        let table = match entity_kind {
-            "node" => "gke_nodes",
-            "edge" => "gke_edges",
-            _ => {
-                return Err(StoreError::InvalidEntityEventPayload {
-                    message: "projection deletion supports node or edge only".to_owned(),
-                });
-            }
-        };
-        let relation = crate::graph_table(&self.tables.schema, table)?;
-        // The upsert writes the record's own scope, so the delete has to match
-        // that scope. Selecting by id and namespace first finds the row and
-        // recovers the scope it was written with.
-        let row = self
-            .row(
-                &format!(
-                    "SELECT metadata::TEXT FROM {relation} WHERE id = $1 AND COALESCE(metadata->>'namespace', 'default') = $2"
-                ),
-                &[
-                    Value::String(id.to_owned()),
-                    Value::String(namespace.to_owned()),
-                ],
-            )
-            .await?;
-        let Some(row) = row else {
-            return Ok(false);
-        };
-        let metadata: Map<String, Value> = serde_json::from_str(&read_text(&row, "metadata"))
-            .map_err(|error| StoreError::Backend {
-                backend: "pglite".to_owned(),
-                message: format!("graph metadata is not valid JSON: {error}"),
-            })?;
-        if !canonical_tombstone_present(&metadata) {
-            return Ok(false);
-        }
-        let scope = GraphScope {
-            namespace: namespace.to_owned(),
-            workspace_id: metadata
-                .get("workspace_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            graph_space: metadata
-                .get("graph_space")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        };
-        self.exec(
-            &format!(
-                "DELETE FROM {relation} WHERE id = $1 AND {}",
-                graph_scope_identity_predicate(2)
-            ),
-            &[
-                Value::String(id.to_owned()),
-                Value::String(scope.namespace),
-                Value::String(scope.workspace_id.unwrap_or_default()),
-                Value::String(scope.graph_space.unwrap_or_default()),
-            ],
-        )
-        .await?;
-        Ok(true)
     }
 }
 

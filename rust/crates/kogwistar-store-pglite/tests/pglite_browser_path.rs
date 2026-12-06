@@ -15,7 +15,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kogwistar_store::{GraphProjectionWriteStore, GraphRecord, MetadataFilter};
+use kogwistar_store::{
+    GraphEntityKind, GraphProjectionWriteStore, GraphReadStore, GraphRecord, GraphWriteStore,
+    MetadataFilter, NodeIndexStore, VectorQuery,
+};
 use kogwistar_store_pglite::store::PgliteStore;
 use kogwistar_store_pglite::transport::PgliteTransport;
 use kogwistar_store_pglite::transport::tcp::PgliteTcpTransport;
@@ -350,6 +353,114 @@ async fn a_namespace_only_projection_record_can_be_deleted(
     Ok(())
 }
 
+/// A canonical write can create and physically delete node and edge records.
+async fn canonical_graph_writes_are_kind_aware(
+    store: &PgliteStore<PgliteTcpTransport>,
+) -> Result<(), String> {
+    let node = record(
+        "canonical-node",
+        Map::from_iter([("kind".to_owned(), Value::String("node".to_owned()))]),
+    );
+    let edge = record(
+        "canonical-edge",
+        Map::from_iter([("kind".to_owned(), Value::String("edge".to_owned()))]),
+    );
+
+    GraphWriteStore::upsert_graph_record_of_kind(store, "canonical", GraphEntityKind::Node, node)
+        .await
+        .map_err(|error| format!("canonical node upsert: {error}"))?;
+    GraphWriteStore::upsert_graph_record_of_kind(store, "canonical", GraphEntityKind::Edge, edge)
+        .await
+        .map_err(|error| format!("canonical edge upsert: {error}"))?;
+
+    let nodes = GraphReadStore::graph_records_of_kind(
+        store,
+        "canonical",
+        GraphEntityKind::Node,
+        &MetadataFilter::default(),
+    )
+    .await
+    .map_err(|error| format!("canonical node read: {error}"))?;
+    if nodes.len() != 1 || nodes[0].id != "canonical-node" {
+        return Err("the canonical node write was not scoped by kind".to_owned());
+    }
+
+    let deleted = GraphWriteStore::delete_graph_record_of_kind(
+        store,
+        "canonical",
+        GraphEntityKind::Node,
+        "canonical-node",
+    )
+    .await
+    .map_err(|error| format!("canonical node delete: {error}"))?;
+    if !deleted {
+        return Err("the canonical node delete did not delete the live row".to_owned());
+    }
+    let edges = GraphReadStore::graph_records_of_kind(
+        store,
+        "canonical",
+        GraphEntityKind::Edge,
+        &MetadataFilter::default(),
+    )
+    .await
+    .map_err(|error| format!("canonical edge read: {error}"))?;
+    if edges.len() != 1 || edges[0].id != "canonical-edge" {
+        return Err("the canonical node delete crossed entity kinds".to_owned());
+    }
+    Ok(())
+}
+
+/// The backend-native node index is a scoped projection with its own IDs.
+async fn node_index_round_trip_is_scoped(
+    store: &PgliteStore<PgliteTcpTransport>,
+) -> Result<(), String> {
+    let mut first = record(
+        "index-first",
+        Map::from_iter([("kind".to_owned(), Value::String("alpha".to_owned()))]),
+    );
+    first.embedding = Some(vec![1.0, 0.0, 0.0]);
+    let mut second = record(
+        "index-second",
+        Map::from_iter([("kind".to_owned(), Value::String("beta".to_owned()))]),
+    );
+    second.embedding = Some(vec![0.0, 1.0, 0.0]);
+
+    NodeIndexStore::upsert_node_index(store, "search-index", vec![first, second])
+        .await
+        .map_err(|error| format!("node index upsert: {error}"))?;
+
+    let records = NodeIndexStore::get_node_index(
+        store,
+        "search-index",
+        &["index-first".to_owned(), "index-second".to_owned()],
+    )
+    .await
+    .map_err(|error| format!("node index get: {error}"))?;
+    if records.len() != 2 {
+        return Err(format!(
+            "expected two indexed records, got {}",
+            records.len()
+        ));
+    }
+
+    let matches = NodeIndexStore::query_node_index(
+        store,
+        "search-index",
+        &VectorQuery {
+            embedding: vec![1.0, 0.0, 0.0],
+            limit: 1,
+            metadata: Default::default(),
+            metric: Default::default(),
+        },
+    )
+    .await
+    .map_err(|error| format!("node index query: {error}"))?;
+    if matches.len() != 1 || matches[0].record.id != "index-first" {
+        return Err("the node index query did not apply namespace and limit".to_owned());
+    }
+    Ok(())
+}
+
 /// The browser path matrix.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_pglite_browser_path_matrix() {
@@ -387,6 +498,18 @@ async fn the_pglite_browser_path_matrix() {
     run_case(
         "a_namespace_only_projection_record_can_be_deleted",
         a_namespace_only_projection_record_can_be_deleted(&store),
+        &mut failures,
+    )
+    .await;
+    run_case(
+        "canonical_graph_writes_are_kind_aware",
+        canonical_graph_writes_are_kind_aware(&store),
+        &mut failures,
+    )
+    .await;
+    run_case(
+        "node_index_round_trip_is_scoped",
+        node_index_round_trip_is_scoped(&store),
         &mut failures,
     )
     .await;

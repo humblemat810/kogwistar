@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kogwistar_store::{
-    DistanceMetric, GraphEntityKind, GraphReadStore, GraphRecord, GraphWriteStore, MetadataFilter,
-    NodeIndexStore, StoreError, StoreResult, VectorCollectionStore, VectorMatch, VectorQuery,
+    DistanceMetric, GraphEntityKind, GraphProjectionWriteStore, GraphReadStore, GraphRecord,
+    GraphWriteStore, MetadataFilter, NodeIndexStore, StoreError, StoreResult,
+    VectorCollectionStore, VectorMatch, VectorQuery,
 };
 use reqwest::Method;
 use serde_json::{Map, Value, json};
@@ -923,6 +924,40 @@ impl ChromaGraphStore {
         .await
         .map_err(Self::backend_error)?;
         Ok(true)
+    }
+}
+
+impl GraphProjectionWriteStore for ChromaGraphStore {
+    async fn upsert_graph_projection_record(
+        &self,
+        namespace: &str,
+        entity_kind: &str,
+        record: GraphRecord,
+    ) -> StoreResult<()> {
+        let kind = projection_entity_kind(entity_kind)?;
+        self.upsert_graph_record_of_kind(namespace, kind, record)
+            .await
+    }
+
+    async fn delete_graph_projection_record(
+        &self,
+        namespace: &str,
+        entity_kind: &str,
+        id: &str,
+    ) -> StoreResult<bool> {
+        let kind = projection_entity_kind(entity_kind)?;
+        self.delete_graph_record_of_kind(namespace, kind, id).await
+    }
+}
+
+fn projection_entity_kind(entity_kind: &str) -> StoreResult<GraphEntityKind> {
+    match entity_kind {
+        "node" => Ok(GraphEntityKind::Node),
+        "edge" => Ok(GraphEntityKind::Edge),
+        _ => Err(StoreError::Backend {
+            backend: "chroma-graph-projection".to_owned(),
+            message: "graph projection entity kind must be 'node' or 'edge'".to_owned(),
+        }),
     }
 }
 
