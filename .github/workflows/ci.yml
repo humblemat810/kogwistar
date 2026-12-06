@@ -507,6 +507,20 @@ jobs:
           command: check licenses sources
 
   pglite-browser:
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: kogwistar
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: kogwistar
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kogwistar"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     name: PGlite browser proof (Rust wasm)
     needs: [changed-files]
     if: needs.changed-files.outputs.docs_only != 'true' && github.event_name != 'schedule'
@@ -592,6 +606,14 @@ jobs:
         env:
           PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
         run: cargo test -p kogwistar-agent-pglite --features native --test runtime --locked
+
+      - name: Run the PGlite and Postgres store contract parity test
+        working-directory: rust
+        env:
+          PGLITE_DSN: host=127.0.0.1 port=5432 user=postgres password=postgres dbname=postgres
+          KOGWISTAR_TEST_PG_DSN: postgresql://postgres:kogwistar@localhost:5433/kogwistar
+          PG_SCHEMA: pglite_parity
+        run: cargo test -p kogwistar-store-pglite --features native --test store_parity -- pglite_and_postgres_agree_on_the_store_contract -- --nocapture
 
   rust-interop-server:
     needs: changed-files
