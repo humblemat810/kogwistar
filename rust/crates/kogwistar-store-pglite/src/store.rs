@@ -106,7 +106,8 @@ impl<T: PgliteTransport> PgliteStore<T> {
     /// returned.
     pub async fn in_transaction<R, F>(&self, operation: F) -> StoreResult<R>
     where
-        F: for<'a> FnOnce(&'a Self) -> Pin<Box<dyn Future<Output = StoreResult<R>> + 'a>>,
+        R: Send,
+        F: for<'a> FnOnce(&'a Self) -> Pin<Box<dyn Future<Output = StoreResult<R>> + Send + 'a>>,
     {
         self.transport
             .exec("BEGIN")
