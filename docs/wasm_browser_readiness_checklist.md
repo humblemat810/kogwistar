@@ -178,6 +178,25 @@ The conversation extraction is tracked separately in
 `docs/wasm_conversation_crate_checklist.md`, item WR-5. Its frozen
 denominator is 70 and it passes.
 
+## WR-6 — Native operation timing is browser-safe
+
+**Problem.** `execute_native_step_with_registry` records a duration with
+`std::time::Instant::now()`. That clock traps on
+`wasm32-unknown-unknown`, so a valid conversation operation cannot execute
+in a browser even though the operation contract itself is portable.
+
+**Frozen acceptance set.**
+
+| # | Selector | Cell | Assertion |
+|---|----------|------|------------|
+| WR-6.1 | `cargo test -p kogwistar-runtime --lib -- native_noop_emits_the_shared_worker_effect_and_static_successor` | native | native duration telemetry remains present and unchanged |
+| WR-6.2 | `cargo build -p kogwistar-runtime --target wasm32-unknown-unknown` | browser compile | the runtime uses a browser-safe clock without changing operation semantics |
+| WR-6.3 | `node scripts/proof_e2e.mjs --browser chromium` in `kogwistar-wasm-workbench` | browser | the shared conversation operation executes in a real browser |
+
+**Baseline before implementation.** WR-6.1 passes, WR-6.2 compiles but the
+browser execution traps with `RuntimeError: unreachable`, and WR-6.3 fails at
+the conversation operation.
+
 ---
 
 ## Progress
@@ -189,3 +208,4 @@ denominator is 70 and it passes.
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
 | WR-4 | 4 | 4 | 0 | 0 | PASS |
 | WR-5 | 70 | 70 | 0 | 0 | PASS |
+| WR-6 | 3 | 0 | 0 | 3 | OPEN |
