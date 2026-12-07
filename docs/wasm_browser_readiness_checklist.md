@@ -197,6 +197,18 @@ in a browser even though the operation contract itself is portable.
 browser execution traps with `RuntimeError: unreachable`, and WR-6.3 fails at
 the conversation operation.
 
+**Result.** PASS. 3 of 3 frozen cases pass.
+
+- WR-6.1 PASS: native duration telemetry remains present and unchanged.
+- WR-6.2 PASS: the runtime compiles for `wasm32-unknown-unknown` with a
+  browser-safe clock dependency.
+- WR-6.3 PASS: the real browser executes the shared `aa_prepare` operation
+  and records a non-zero browser duration.
+
+The runtime now uses `std::time::Instant` natively and `web_time::Instant` in
+the browser. Operation semantics are unchanged; only the clock implementation
+is selected by target.
+
 ---
 
 ## Progress
@@ -208,4 +220,4 @@ the conversation operation.
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
 | WR-4 | 4 | 4 | 0 | 0 | PASS |
 | WR-5 | 70 | 70 | 0 | 0 | PASS |
-| WR-6 | 3 | 0 | 0 | 3 | OPEN |
+| WR-6 | 3 | 3 | 0 | 0 | PASS |

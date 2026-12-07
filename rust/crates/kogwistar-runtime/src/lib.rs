@@ -14,6 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 use thiserror::Error;
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
+
 include!("sections/native_operations.rs");
 include!("sections/routing.rs");
 include!("sections/worker_decisions.rs");
