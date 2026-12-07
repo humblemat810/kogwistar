@@ -1194,7 +1194,7 @@ pub fn execute_native_step_with_registry(
     registry: &NativeOperationRegistry,
 ) -> Result<RecordedWorkerSuccessEffect, RuntimeNativeExecutionError> {
     let handler = native_handler_for_request(request, registry)?;
-    let started_at = std::time::Instant::now();
+    let started_at = Instant::now();
     let (
         output,
         graph_mutation_batch,
