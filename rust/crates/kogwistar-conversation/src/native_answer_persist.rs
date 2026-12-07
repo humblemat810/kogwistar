@@ -6,7 +6,7 @@ use kogwistar_runtime::{
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn registry() -> Result<NativeOperationRegistry, NativeOperationRegistrationError> {
+pub fn registry() -> Result<NativeOperationRegistry, NativeOperationRegistrationError> {
     let mut registry = crate::native_memory_pin::registry()?;
     crate::native_answer_lifecycle::register(&mut registry)?;
     crate::native_answer_generation::register(&mut registry)?;
@@ -62,7 +62,7 @@ fn python_json_string(value: &str) -> String {
     out
 }
 
-pub(crate) fn stable_conversation_id(prefix: &str, fields: &[(&str, &str)]) -> String {
+pub fn stable_conversation_id(prefix: &str, fields: &[(&str, &str)]) -> String {
     let mut fields = fields.to_vec();
     fields.sort_by_key(|(key, _)| *key);
     let encoded = fields
@@ -119,7 +119,7 @@ fn string_list(state: &Map<String, Value>, field: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-pub(crate) fn span_payload() -> Value {
+pub fn span_payload() -> Value {
     json!({
         "collection_page_url": "conversation/_conv:_dummy",
         "document_page_url": "conversation/_conv:_dummy",
@@ -141,7 +141,7 @@ pub(crate) fn span_payload() -> Value {
     })
 }
 
-pub(crate) fn model_document_fields(payload: &Value, excluded: &[&str]) -> Map<String, Value> {
+pub fn model_document_fields(payload: &Value, excluded: &[&str]) -> Map<String, Value> {
     payload
         .as_object()
         .into_iter()

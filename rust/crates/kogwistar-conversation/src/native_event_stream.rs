@@ -1,3 +1,5 @@
+#![cfg_attr(not(feature = "native-provider"), allow(dead_code))]
+
 use kogwistar_contracts::{ProviderEventV1, provider_event_from_str};
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};

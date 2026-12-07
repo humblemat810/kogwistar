@@ -10,6 +10,7 @@ axum.workspace = true
 async-stream.workspace = true
 base64.workspace = true
 kogwistar-contracts = { path = "../kogwistar-contracts" }
+kogwistar-conversation = { path = "../kogwistar-conversation", features = ["native-provider"] }
 kogwistar-engine = { path = "../kogwistar-engine" }
 kogwistar-store = { path = "../kogwistar-store" }
 kogwistar-store-chroma = { path = "../kogwistar-store-chroma" }

@@ -174,6 +174,10 @@ native-only for other reasons (`rusqlite` build requirements, `tokio` `net`).
 This slice removes the `fs2` blocker and makes the lock semantics explicit
 behind a seam; it does not claim those crates are browser-compatible.
 
+The conversation extraction is tracked separately in
+`docs/wasm_conversation_crate_checklist.md`, item WR-5. Its frozen
+denominator is 70 and it passes.
+
 ---
 
 ## Progress
@@ -184,3 +188,4 @@ behind a seam; it does not claim those crates are browser-compatible.
 | WR-2 | 3 | 3 | 0 | 0 | PASS |
 | WR-3 | 4 | 4 | 0 | 0 | PASS |
 | WR-4 | 4 | 4 | 0 | 0 | PASS |
+| WR-5 | 70 | 70 | 0 | 0 | PASS |
