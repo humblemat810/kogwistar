@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/graph.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::*;
 
 impl GraphReadStore for InMemoryStore {
@@ -305,6 +306,7 @@ impl GraphMutationStore for InMemoryStore {
         GraphAuthorityCapability::AtomicBatchWithIndexJobs
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/graph.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     async fn apply_graph_mutation(
         &self,
         mutation: GraphMutation,
@@ -312,6 +314,7 @@ impl GraphMutationStore for InMemoryStore {
         InMemoryStore::apply_graph_mutation(self, mutation).await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/graph.rs#apply_graph_mutations_atomic; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutations_atomic
     async fn apply_graph_mutations_atomic(
         &self,
         mutations: Vec<GraphMutation>,
@@ -353,6 +356,7 @@ impl GraphMutationStore for InMemoryStore {
         Ok(rows)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/graph.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     async fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,

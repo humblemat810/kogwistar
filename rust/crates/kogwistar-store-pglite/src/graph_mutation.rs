@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_mutation.rs; python=kogwistar/engine_core/rust_postgres_session.py
 //! Authoritative graph mutations over PGlite.
 
 use kogwistar_store::EventWriteStore;
@@ -175,6 +176,7 @@ impl<T: PgliteTransport> GraphMutationStore for PgliteStore<T> {
         GraphAuthorityCapability::AtomicBatchWithIndexJobs
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_mutation.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     async fn apply_graph_mutation(
         &self,
         mutation: GraphMutation,
@@ -186,6 +188,7 @@ impl<T: PgliteTransport> GraphMutationStore for PgliteStore<T> {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_mutation.rs#apply_graph_mutations_atomic; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutations_atomic
     async fn apply_graph_mutations_atomic(
         &self,
         mutations: Vec<GraphMutation>,
@@ -234,6 +237,7 @@ impl<T: PgliteTransport> GraphMutationStore for PgliteStore<T> {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_mutation.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     async fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,

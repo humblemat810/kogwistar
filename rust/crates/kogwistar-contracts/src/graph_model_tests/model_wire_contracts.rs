@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_model_tests/model_wire_contracts.rs; python=tests/core/test_rust_contract_differential.py
     #[test]
     fn every_python_node_and_edge_fixture_has_a_typed_rust_view() {
         for case in fixture()["cases"].as_array().expect("fixture cases") {
@@ -158,6 +159,7 @@
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_model_tests/model_wire_contracts.rs#workflow_runtime_node_metadata_matches_python_model_contract; python=tests/core/test_rust_contract_differential.py#test_workflow_runtime_node_metadata_matches_python_model_contract
     #[test]
     fn workflow_runtime_node_metadata_matches_python_model_contract() {
         let contract: Value = serde_json::from_str(include_str!(concat!(
@@ -214,6 +216,7 @@
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_model_tests/model_wire_contracts.rs#workflow_design_metadata_matches_python_model_contract; python=tests/core/test_rust_contract_differential.py#test_workflow_design_metadata_matches_python_model_contract
     #[test]
     fn workflow_design_metadata_matches_python_model_contract() {
         let contract: Value = serde_json::from_str(include_str!(concat!(

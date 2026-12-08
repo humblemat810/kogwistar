@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/ontology.rs; python=kogwistar/ontology/models.py
 //! Rust projection of `kogwistar/ontology/models.py` and
 //! `kogwistar/ontology/composition.py`. Packages are declarative data only;
 //! they grant neither graph mutation nor authorization authority.
@@ -234,6 +235,7 @@ impl OntologyPackageV1 {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/ontology.rs#content_digest; python=kogwistar/ontology/models.py#OntologyPackage.content_digest
     pub fn content_digest(&self) -> Result<String, OntologyContractError> {
         let mut canonical = serde_json::to_value(self)?;
         let manifest = canonical["manifest"]

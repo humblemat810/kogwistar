@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/bin/kogwistar-cli.rs; python=kogwistar/server_mcp_with_admin.py
 use kogwistar_api::{HealthSnapshot, cli_health, validate_server_backend};
 use kogwistar_contracts::{OntologyPackageV1, compose_ontology_packages};
 use serde_json::{Value, json};
@@ -144,6 +145,7 @@ fn validate_ontology_cli(path: &str, dependency_paths: &[String], json_output: b
     ExitCode::from(exit_code)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/bin/kogwistar-cli.rs#health; python=kogwistar/server_mcp_with_admin.py#health
 fn health(backend: String) -> ExitCode {
     if let Err(error) = validate_server_backend(&backend) {
         eprintln!("{error}");

@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/lane_messages.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     pub async fn project_lane_message(
         &mut self,
@@ -7,6 +8,7 @@ impl PostgresUnitOfWork<'_> {
     ) -> PostgresStoreResult<()> {
         project_lane_message(&self.transaction, &self.tables, row).await
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/lane_messages.rs#get_projected_lane_message; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.get_projected_lane_message
     pub async fn get_projected_lane_message(
         &self,
         id: &str,

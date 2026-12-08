@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/lane_messages.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 impl PostgresStore {
@@ -8,6 +9,7 @@ impl PostgresStore {
         self.transaction(move |uow| Box::pin(async move { uow.project_lane_message(row).await }))
             .await
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/lane_messages.rs#get_projected_lane_message; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.get_projected_lane_message
     pub async fn get_projected_lane_message(
         &self,
         id: &str,

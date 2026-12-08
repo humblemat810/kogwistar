@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/response_policy.rs; python=kogwistar/server/chat_service.py
 const MAX_TRANSIENT_DELTA_PAGE: usize = 65;
 
 fn json_effect(status: StatusCode, value: Value) -> ApiEffectResponse {
@@ -804,6 +805,7 @@ fn inject_authoritative_capability_state(
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/response_policy.rs#capability_snapshot; python=kogwistar/server/chat_service.py#ChatRunService.capability_snapshot
 fn capability_snapshot(principal: &Value, state: &CapabilityState) -> Value {
     json!({
         "specs": CAPABILITY_SPECS.iter().map(|(name, description, action_kind)| json!({

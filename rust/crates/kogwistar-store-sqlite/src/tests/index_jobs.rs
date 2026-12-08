@@ -1,6 +1,7 @@
 // Domain-focused tests; shared fixtures live in the parent test module.
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/tests/index_jobs.rs#expired_claim_token_cannot_mutate_queue_state; python=tests/core/test_claim_result.py#test_expired_claim_token_cannot_mutate_queue_state
 #[test]
 fn expired_claim_token_cannot_mutate_queue_state() {
     let (store, path) = store("expired-index-claim");

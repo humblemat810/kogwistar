@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/events_recovery.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     /// Read the latest canonical event for each requested entity in this UoW.
     pub async fn latest_entity_events(

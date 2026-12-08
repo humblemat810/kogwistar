@@ -1,3 +1,4 @@
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_run_replay_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_run_access.py#test_mcp_workflow_run_replay_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_run_replay_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -85,6 +86,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_run_cancel_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_run_access.py#test_mcp_workflow_run_cancel_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_run_cancel_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -172,6 +174,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_run_submit_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_run_access.py#test_mcp_workflow_run_submit_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_run_submit_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -259,6 +262,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_scheduler_timeline_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_scheduler_timeline_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_scheduler_timeline_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -344,6 +348,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_declare_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_declare_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_declare_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -433,6 +438,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_disable_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_disable_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_disable_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -519,6 +525,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_enable_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_enable_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_enable_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -605,6 +612,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_events_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_events_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_events_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -691,6 +699,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_get_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_get_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_get_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -777,6 +786,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_heartbeat_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_heartbeat_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_heartbeat_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -867,6 +877,7 @@
 
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_list_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_list_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_list_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -953,6 +964,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_service_repair_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_services.py#test_mcp_workflow_service_repair_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_service_repair_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1039,6 +1051,7 @@
         assert!(request.body.is_empty());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_visibility_snapshot_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_visibility_snapshot_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_visibility_snapshot_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1125,6 +1138,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_capabilities_snapshot_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_capabilities_snapshot_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_capabilities_snapshot_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1211,6 +1225,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_capability_approve_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_capability_approve_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_capability_approve_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1331,6 +1346,7 @@
         assert_eq!(request.body, contract["rust_request"]["body"].as_str().unwrap().as_bytes());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/mcp_workflow_contracts.rs#mcp_workflow_capability_revoke_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_capability_revoke_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_capability_revoke_matches_shared_contract() {
         use axum::body::{Body, to_bytes};

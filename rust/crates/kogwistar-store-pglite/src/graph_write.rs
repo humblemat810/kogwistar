@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_write.rs; python=kogwistar/engine_core/rust_postgres_session.py
 //! Canonical graph writes and the node-index projection over PGlite.
 
 use kogwistar_store::{
@@ -519,6 +520,7 @@ impl<T: PgliteTransport> DocumentStore for PgliteStore<T> {
         Ok(!rows.is_empty())
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/graph_write.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     async fn delete_document_projections_by_source_id(
         &self,
         scope: GraphScope,

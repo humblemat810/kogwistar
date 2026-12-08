@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/recorded_runtime.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     pub async fn apply_recorded_runtime_transition(
         &mut self,

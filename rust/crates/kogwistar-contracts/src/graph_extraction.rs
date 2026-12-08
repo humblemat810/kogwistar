@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_extraction.rs; python=tests/core/test_graph_extraction_contract.py
 //! Versioned input contract for document-scoped LLM graph extraction.
 //!
 //! Entity objects remain JSON maps at this boundary because the Python
@@ -208,6 +209,7 @@ mod tests {
         assert!(serde_json::from_value::<GraphExtractionRequestV1>(value).is_err());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_extraction.rs#legacy_graph_upsert_defaults_remain_accepted; python=tests/core/test_graph_extraction_contract.py#test_legacy_graph_upsert_defaults_remain_accepted
     #[test]
     fn legacy_graph_upsert_defaults_remain_accepted() {
         let request: GraphExtractionRequestV1 =
@@ -274,6 +276,7 @@ mod tests {
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_extraction.rs#malformed_explicit_span_document_ids_fail_closed_from_shared_fixture; python=tests/core/test_graph_extraction_contract.py#test_malformed_explicit_span_document_ids_fail_closed_from_shared_fixture
     #[test]
     fn malformed_explicit_span_document_ids_fail_closed_from_shared_fixture() {
         let fixture: Value = serde_json::from_str(include_str!(

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/projections.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 pub(crate) fn canonical_tombstone_present(metadata: &Map<String, Value>) -> bool {
@@ -274,6 +275,7 @@ where
     Ok(deleted_ids)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/projections.rs#patch_graph_projection_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.patch_graph_projection_metadata
 pub(crate) async fn patch_graph_projection_metadata<C>(
     client: &C,
     tables: &Tables,

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/postgres_runtime_service.rs; python=kogwistar/engine_core/postgres_backend.py
 const EMBEDDING_PROFILE_NAMESPACE: &str = "__kogwistar_embedding_profiles_v1__";
 const EMBEDDING_PROFILE_SCHEMA_VERSION: i64 = 1;
 
@@ -590,6 +591,7 @@ impl PostgresRunApplicationService {
         })
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/postgres_runtime_service.rs#ensure_schema; python=kogwistar/engine_core/postgres_backend.py#PgVectorBackend.ensure_schema
     pub async fn ensure_schema(&self) -> Result<(), String> {
         self.store
             .ensure_schema()

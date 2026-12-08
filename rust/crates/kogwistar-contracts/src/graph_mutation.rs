@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_mutation.rs; python=tests/core/test_graph_mutation_contract.py
 //! Versioned graph-mutation wire DTOs shared by Rust API callers.
 //!
 //! These types deliberately contain no storage or authorization behavior.
@@ -390,6 +391,7 @@ mod tests {
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_mutation.rs#graph_space_is_opaque_to_generic_node_edge_mutation_contract; python=tests/core/test_graph_mutation_contract.py#test_graph_space_is_opaque_to_generic_node_edge_mutation_contract
     #[test]
     fn graph_space_is_opaque_to_generic_node_edge_mutation_contract() {
         let fixture = include_str!(concat!(

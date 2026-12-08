@@ -4,6 +4,7 @@ impl SqliteStore {
     pub fn project_lane_message(&self, row: NewProjectedLaneMessage) -> SqliteStoreResult<()> {
         self.immediate_transaction(|uow| uow.project_lane_message(row))
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/store/lane_messages.rs#get_projected_lane_message; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.get_projected_lane_message
     pub fn get_projected_lane_message(
         &self,
         message_id: &str,

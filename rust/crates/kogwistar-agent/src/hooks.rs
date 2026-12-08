@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/hooks.rs; python=kogwistar/agent/hooks.py
 use crate::error::{AgentError, AgentResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,6 +32,7 @@ pub struct HookSpec {
     pub required_capabilities: Vec<String>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/hooks.rs#HookSpec; python=kogwistar/agent/hooks.py#HookSpec
 impl std::fmt::Debug for HookSpec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HookSpec")
@@ -57,6 +59,7 @@ pub struct HookRegistry {
     hooks: RwLock<HashMap<String, HookSpec>>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/hooks.rs#HookRegistry; python=kogwistar/agent/hooks.py#HookRegistry
 impl HookRegistry {
     pub fn new() -> Self {
         Self::default()
@@ -84,6 +87,7 @@ impl HookRegistry {
         Ok(spec)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/hooks.rs#unregister; python=kogwistar/agent/hooks.py#HookRegistry.unregister
     pub fn unregister(&self, hook_id: &str) {
         self.hooks.write().unwrap().remove(hook_id);
     }

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/sqlite_automation_services.rs; python=kogwistar/server/chat_service.py
 // SQLite automation, syscall, and service-control operations.
 // Python counterparts: ServiceSupervisor in server/service_daemon.py and
 // runtime_api service operations.
@@ -1176,6 +1177,7 @@ impl SqliteRunApplicationService {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/sqlite_automation_services.rs#repair_service_projections; python=kogwistar/server/chat_service.py#ChatRunService.repair_service_projections
     fn repair_service_projections(
         &self,
         request: &ApiEffectRequest,

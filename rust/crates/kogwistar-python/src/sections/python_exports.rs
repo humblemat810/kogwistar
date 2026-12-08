@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs; python=kogwistar/_rust_bridge.py
 // PyO3-exposed graph, runtime, API, and backend entry points. Python parity: kogwistar._rust extension API and its Python facades.
 #[pyfunction]
 fn stable_id(kind: &str, parts: Vec<String>) -> String {
@@ -11,6 +12,7 @@ fn stable_id_json(payload_json: &str) -> PyResult<String> {
         .map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#canonical_json; python=kogwistar/_rust_bridge.py#RustExtensionLike.canonical_json
 #[pyfunction]
 fn canonical_json(payload_json: &str) -> PyResult<String> {
     contracts::canonical_json_from_str(payload_json).map_err(contract_error)
@@ -71,6 +73,7 @@ fn evidence_pack_digest_hash(payload_json: &str) -> PyResult<String> {
     contracts::evidence_pack_digest_hash_from_str(payload_json).map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#metadata_filter_matches; python=kogwistar/_rust_bridge.py#RustExtensionLike.metadata_filter_matches
 #[pyfunction]
 fn metadata_filter_matches(payload_json: &str) -> PyResult<bool> {
     contracts::metadata_filter_matches_from_str(payload_json).map_err(contract_error)
@@ -91,21 +94,25 @@ fn apply_state_update(payload_json: &str) -> PyResult<String> {
     contracts::apply_state_update_from_str(payload_json).map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#canonical_entity_event; python=kogwistar/_rust_bridge.py#RustExtensionLike.canonical_entity_event
 #[pyfunction]
 fn canonical_entity_event(payload_json: &str) -> PyResult<String> {
     contracts::canonical_entity_event_from_str(payload_json).map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#replay_entity_events; python=kogwistar/_rust_bridge.py#RustExtensionLike.replay_entity_events
 #[pyfunction]
 fn replay_entity_events(payload_json: &str) -> PyResult<String> {
     contracts::replay_entity_events_from_str(payload_json).map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#workflow_may_reach_join; python=kogwistar/_rust_bridge.py#RustExtensionLike.workflow_may_reach_join
 #[pyfunction]
 fn workflow_may_reach_join(payload_json: &str) -> PyResult<String> {
     contracts::workflow_may_reach_join_from_str(payload_json).map_err(contract_error)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#workflow_terminal_reachable; python=kogwistar/_rust_bridge.py#RustExtensionLike.workflow_terminal_reachable
 #[pyfunction]
 fn workflow_terminal_reachable(payload_json: &str) -> PyResult<bool> {
     contracts::workflow_terminal_reachable_from_str(payload_json).map_err(contract_error)
@@ -202,6 +209,7 @@ fn api_run_server(py: Python<'_>) -> PyResult<()> {
     })
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#store_memory_read_json; python=kogwistar/_rust_bridge.py#RustExtensionLike.store_memory_read_json
 /// Build an isolated Rust in-memory store from a JSON snapshot, then inspect it.
 /// This boundary has no handle to Python-owned backend or meta-store state.
 #[pyfunction]
@@ -218,6 +226,7 @@ fn assert_transaction_entry_allowed_from_callback(py: Python<'_>) -> PyResult<()
     Ok(())
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-python/src/sections/python_exports.rs#store_sqlite_json; python=kogwistar/_rust_bridge.py#RustExtensionLike.store_sqlite_json
 #[pyfunction]
 fn store_sqlite_json(py: Python<'_>, payload_json: &str) -> PyResult<String> {
     assert_transaction_entry_allowed_from_callback(py)?;

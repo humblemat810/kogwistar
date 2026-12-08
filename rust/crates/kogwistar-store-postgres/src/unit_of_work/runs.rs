@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/runs.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     pub async fn latest_server_run_event_seq(&self, run_id: &str) -> PostgresStoreResult<i64> {
         crate::workflow_runtime::latest_server_run_event_seq(

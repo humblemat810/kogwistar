@@ -80,6 +80,7 @@ pub trait DocumentStore: Send + Sync {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/store_models.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     /// Delete source-document rows identified by their record ID or `metadata.doc_id`.
     /// The operation must apply the full graph scope in one backend transaction.
     fn delete_document_projections_by_source_id(
@@ -148,6 +149,7 @@ pub enum DistanceMetric {
     InnerProduct,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/store_models.rs#similarity_from_distance; python=kogwistar/engine_core/vector_search.py#similarity_from_distance
 /// Convert a standardized lower-is-better distance to a higher-is-better score.
 ///
 /// Store adapters normalize backend-specific encodings before returning a

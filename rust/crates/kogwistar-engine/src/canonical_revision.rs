@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/canonical_revision.rs; python=kogwistar/engine_core/canonical_events.py
 //! Canonical latest-entity revision and fingerprint shared with Python.
 
 use blake2::{
@@ -31,12 +32,15 @@ pub struct CanonicalGraphEntitySnapshot {
     pub payload: Option<Value>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/canonical_revision.rs#CanonicalEntityRevision; python=kogwistar/engine_core/canonical_events.py#CanonicalEntityRevision
 impl CanonicalEntityRevision {
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/canonical_revision.rs#is_deleted; python=kogwistar/engine_core/canonical_events.py#CanonicalEntityRevision.is_deleted
     pub fn is_deleted(&self) -> bool {
         self.state == "deleted"
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/canonical_revision.rs#read_canonical_entity_revision; python=kogwistar/engine_core/canonical_events.py#read_canonical_entity_revision
 /// Fold one entity's event history using the same operation semantics as Python.
 /// Malformed payloads and unknown operations fail closed for projection fencing.
 pub fn read_canonical_entity_revision(
@@ -193,6 +197,7 @@ pub fn reconstruct_canonical_graph_entity(
     Ok(snapshot)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/canonical_revision.rs#canonical_revision_job_payload; python=kogwistar/engine_core/canonical_events.py#canonical_revision_job_payload
 /// Return the version-1 queue payload used to fence derived projections.
 pub fn canonical_revision_job_payload(revision: &CanonicalEntityRevision) -> String {
     let source = json!({

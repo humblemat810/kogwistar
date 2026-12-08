@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_traversal.rs; python=tests/primitives/test_graph_query.py
 #[test]
 fn document_authority_capability_is_explicit_and_fail_closed() {
     assert_eq!(
@@ -489,6 +490,7 @@ fn graph_k_hop_returns_stable_layers_without_reexpanding_visited_ids() {
     assert!(layers[1].edges.is_empty());
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_traversal.rs#graph_traversal_matches_shared_golden_contract; python=tests/primitives/test_graph_query.py#test_graph_traversal_matches_shared_golden_contract
 #[test]
 fn graph_traversal_matches_shared_golden_contract() {
     let fixture: Value = serde_json::from_str(include_str!(concat!(

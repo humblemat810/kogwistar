@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/connection.rs; python=kogwistar/engine_core/postgres_backend.py
 use super::super::*;
 
 impl std::fmt::Debug for PostgresStore {
@@ -41,6 +42,7 @@ impl PostgresStore {
         &self.tables.schema
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/connection.rs#ensure_schema; python=kogwistar/engine_core/postgres_backend.py#PgVectorBackend.ensure_schema
     /// Create the exact Python `EnginePostgresMetaStore` Phase-2b tables.
     pub async fn ensure_schema(&self) -> PostgresStoreResult<()> {
         let mut pooled_client = self.client().await?;

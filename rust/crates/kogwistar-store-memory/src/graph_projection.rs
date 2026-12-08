@@ -5,6 +5,7 @@ impl InMemoryStore {
         Self::default()
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/graph_projection.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     /// Atomic in-memory analogue of the Phase-3 graph mutation UoW.  It is
     /// intentionally a capability method rather than a new general backend:
     /// SQLite remains event/meta only until its own projection slice lands.

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/tests/ontology_catalog.rs; python=tests/ontology/test_ontology_contracts.py
 use kogwistar_agent::{
     CatalogBrowseOptions, CatalogGroupTreeOptions, CatalogGroupV1, CatalogSearchMode,
     CatalogSearchOptions, OntologyCatalogEntryV1, OntologyCatalogProvider,
@@ -994,6 +995,7 @@ async fn ontology_provider_ingest_matches_python_catalog_rows_on_live_postgres()
 }
 
 // Python: tests/ontology/test_ontology_contracts.py::test_ontology_provider_ingest_is_idempotent_and_scope_isolated
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/tests/ontology_catalog.rs#ontology_provider_ingest_is_idempotent_and_scope_isolated; python=tests/ontology/test_ontology_contracts.py#test_ontology_provider_ingest_is_idempotent_and_scope_isolated
 #[tokio::test]
 async fn ontology_provider_ingest_is_idempotent_and_scope_isolated() {
     let package_json =

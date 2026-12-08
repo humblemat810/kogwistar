@@ -417,6 +417,7 @@ where
     Ok(removed.into_iter().map(|entry| entry.logical_id).collect())
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#scoped_projection_namespace; python=kogwistar/agent/catalog.py#scoped_projection_namespace
 fn scoped_projection_namespace(tenant_id: Option<&str>, project_id: Option<&str>) -> String {
     fn component(value: Option<&str>) -> String {
         let Some(value) = value else {
@@ -456,6 +457,7 @@ fn catalog_revision_key(logical_id: &str, revision: i64) -> String {
     )
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#catalog_entry_fingerprint; python=kogwistar/agent/catalog.py#catalog_entry_fingerprint
 fn catalog_entry_fingerprint(entry: &OntologyCatalogEntryV1) -> String {
     let value = serde_json::to_value(entry).expect("catalog entry is serializable");
     format!(
@@ -513,6 +515,7 @@ fn stored_catalog_history(
     Ok((history, revisions))
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/ontology_catalog.rs#OntologyCatalogProvider; python=kogwistar/agent/ontology.py#OntologyCatalogProvider
 impl Provider for OntologyCatalogProvider {
     fn provider_id(&self) -> &str {
         &self.provider_id

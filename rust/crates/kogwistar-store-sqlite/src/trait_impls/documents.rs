@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/trait_impls/documents.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 impl DocumentStore for SqliteStore {
@@ -59,6 +60,7 @@ impl DocumentStore for SqliteStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/trait_impls/documents.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     async fn delete_document_projections_by_source_id(
         &self,
         scope: GraphScope,

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/index_worker.rs; python=kogwistar/engine_core/jobs.py
 //! Backend-neutral Rust index-job result admission.
 //!
 //! This loop deliberately stops at durable result admission. Embedding and
@@ -274,6 +275,7 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/index_worker.rs#enqueue; python=kogwistar/engine_core/jobs.py#JobQueueSubsystem.enqueue
     async fn enqueue(store: &InMemoryStore, max_retries: i64) {
         store
             .enqueue_index_job(NewIndexJob {

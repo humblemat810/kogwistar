@@ -1,6 +1,8 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#graph_incident_edges; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_incident_edges
     /// Read incident edges through this transaction's authoritative snapshot.
     pub async fn graph_incident_edges(
         &self,
@@ -46,6 +48,7 @@ impl PostgresUnitOfWork<'_> {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     pub async fn apply_graph_mutation(
         &mut self,
         mutation: GraphMutation,
@@ -67,6 +70,7 @@ impl PostgresUnitOfWork<'_> {
         apply_graph_mutation(&self.transaction, tables, mutation).await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#apply_graph_metadata_patch_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_metadata_patch_mutation
     pub async fn apply_graph_metadata_patch_mutation(
         &mut self,
         mutation: GraphMetadataPatchMutation,
@@ -74,6 +78,7 @@ impl PostgresUnitOfWork<'_> {
         apply_graph_metadata_patch_mutation(&self.transaction, &self.tables, mutation).await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#apply_graph_delete_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_delete_mutation
     pub async fn apply_graph_delete_mutation(
         &mut self,
         mutation: GraphDeleteMutation,
@@ -305,6 +310,7 @@ impl PostgresUnitOfWork<'_> {
         Ok(true)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#patch_graph_projection_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.patch_graph_projection_metadata
     pub async fn patch_graph_projection_metadata(
         &mut self,
         patch: GraphProjectionMetadataPatch,
@@ -480,6 +486,7 @@ impl PostgresUnitOfWork<'_> {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/graph.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     pub async fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,

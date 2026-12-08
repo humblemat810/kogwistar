@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/delegation.rs; python=kogwistar/agent/delegation.py
 use crate::error::{AgentError, AgentResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -39,6 +40,7 @@ impl Default for DelegationSpec {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/delegation.rs#DelegationSpec; python=kogwistar/agent/delegation.py#DelegationSpec
 impl DelegationSpec {
     pub fn validate(&self) -> AgentResult<()> {
         if self.model_profile.trim().is_empty() {
@@ -78,6 +80,7 @@ pub struct DelegationContext {
     pub state_view: Map<String, Value>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/delegation.rs#delegated_initial_state; python=kogwistar/agent/delegation.py#delegated_initial_state
 pub fn delegated_initial_state(
     parent_state: &Map<String, Value>,
     spec: &DelegationSpec,
@@ -127,6 +130,7 @@ pub fn delegated_initial_state(
     Ok(child)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/delegation.rs#bounded_child_result; python=kogwistar/agent/delegation.py#bounded_child_result
 pub fn bounded_child_result(value: &Value, max_bytes: usize) -> AgentResult<Map<String, Value>> {
     if max_bytes < 1 {
         return Err(AgentError::Validation(

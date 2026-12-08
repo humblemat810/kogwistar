@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_acl.rs; python=tests/core/test_graph_acl_golden.py
 #[test]
 fn graph_acl_traversal_matches_shared_python_contract() {
     let fixture: Value = serde_json::from_str(include_str!(concat!(
@@ -675,6 +676,7 @@ fn wisdom_acl_keeps_same_id_node_and_edge_grains_independent() {
     );
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_acl.rs#wisdom_node_acl_does_not_override_same_id_edge_acl; python=tests/core/test_graph_acl_golden.py#test_wisdom_node_acl_does_not_override_same_id_edge_acl
 #[test]
 fn wisdom_node_acl_does_not_override_same_id_edge_acl() {
     let entity_id = "same-id-in-wisdom";

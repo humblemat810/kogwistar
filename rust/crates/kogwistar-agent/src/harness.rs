@@ -24,6 +24,7 @@ pub struct AgentResumeRequest {
     pub extra: serde_json::Value,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/harness.rs#WorkflowRuntimeLike; python=kogwistar/agent/harness.py#WorkflowRuntimeLike
 pub trait WorkflowRuntimeLike: Send + Sync {
     fn run<'a>(&'a self, request: AgentInvocationRequest) -> BoxFuture<'a, AgentResult<Value>>;
     fn resume_from_latest_checkpoint<'a>(
@@ -56,6 +57,7 @@ pub struct AgentHarness {
     authority_context: serde_json::Value,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/harness.rs#AgentHarness; python=kogwistar/agent/harness.py#AgentHarness
 impl AgentHarness {
     pub fn new(
         profile: AgentProfile,
@@ -122,6 +124,7 @@ impl AgentHarness {
         &self.authority_context
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/harness.rs#effective_capabilities; python=kogwistar/agent/profile.py#AgentProfile.effective_capabilities
     pub fn effective_capabilities(&self) -> &[String] {
         &self.effective_capabilities
     }
@@ -207,6 +210,7 @@ pub struct AsyncAgentHarness {
     inner: AgentHarness,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/harness.rs#AsyncAgentHarness; python=kogwistar/agent/harness.py#AsyncAgentHarness
 impl AsyncAgentHarness {
     pub fn new(
         profile: AgentProfile,

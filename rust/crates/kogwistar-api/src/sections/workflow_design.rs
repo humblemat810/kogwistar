@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/workflow_design.rs; python=kogwistar/server/chat_service_shared.py
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum DesignRoute {
     Graph,
@@ -75,6 +76,7 @@ fn designer_id(request: &ApiEffectRequest, input: &Value) -> Result<String, ApiE
     Ok(value.to_owned())
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/workflow_design.rs#now_ms; python=kogwistar/server/chat_service_shared.py#now_ms
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

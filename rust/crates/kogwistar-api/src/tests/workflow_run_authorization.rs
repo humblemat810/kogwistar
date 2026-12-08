@@ -330,6 +330,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_run_authorization.rs#mcp_workflow_dead_letter_replay_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_dead_letter_replay_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_dead_letter_replay_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -689,6 +690,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_run_authorization.rs#mcp_workflow_dead_letters_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_authority.py#test_mcp_workflow_dead_letters_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_dead_letters_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1177,6 +1179,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_run_authorization.rs#mcp_workflow_design_edge_delete_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_runtime_design.py#test_mcp_workflow_design_edge_delete_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_design_edge_delete_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1336,6 +1339,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_run_authorization.rs#mcp_workflow_design_edge_upsert_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_runtime_design.py#test_mcp_workflow_design_edge_upsert_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_design_edge_upsert_matches_shared_contract() {
         use axum::body::{Body, to_bytes};
@@ -1544,6 +1548,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_run_authorization.rs#mcp_workflow_design_history_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_runtime_design.py#test_mcp_workflow_design_history_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_design_history_matches_shared_contract() {
         use axum::body::{Body, to_bytes};

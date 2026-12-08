@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 impl PostgresStore {
@@ -25,6 +26,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#graph_incident_edges; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_incident_edges
     /// Read edges that reference one typed endpoint from canonical edge rows.
     pub async fn graph_incident_edges(
         &self,
@@ -34,6 +36,7 @@ impl PostgresStore {
         graph_incident_edges(&**client, &self.tables, read).await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     /// Apply graph projection row and authoritative event in one PostgreSQL
     /// transaction.  `gke_*` remains Python's schema; this merely joins it.
     pub async fn apply_graph_mutation(
@@ -47,6 +50,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#apply_graph_mutations_atomic; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutations_atomic
     /// Apply graph events and projections in one PostgreSQL transaction.
     pub async fn apply_graph_mutations_atomic(
         &self,
@@ -90,6 +94,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#apply_graph_metadata_patch_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_metadata_patch_mutation
     pub async fn apply_graph_metadata_patch_mutation(
         &self,
         mutation: GraphMetadataPatchMutation,
@@ -100,6 +105,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#apply_graph_delete_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_delete_mutation
     pub async fn apply_graph_delete_mutation(
         &self,
         mutation: GraphDeleteMutation,
@@ -182,6 +188,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     /// Remove every document chunk associated with a source ID in one scoped transaction.
     pub async fn delete_document_projections_by_source_id(
         &self,
@@ -202,6 +209,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#patch_graph_projection_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.patch_graph_projection_metadata
     pub async fn patch_graph_projection_metadata(
         &self,
         patch: GraphProjectionMetadataPatch,
@@ -338,6 +346,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     pub async fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,
@@ -361,6 +370,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#graph_projection_vector_query_excluding_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_excluding_metadata
     pub async fn graph_projection_vector_query_excluding_metadata(
         &self,
         query: GraphProjectionVectorQuery,
@@ -388,6 +398,7 @@ impl PostgresStore {
         .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#graph_projection_vector_query_batch; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_batch
     /// Execute multiple same-scope nearest-neighbor searches in one database
     /// round trip, preserving one ranked result row per query embedding.
     pub async fn graph_projection_vector_query_batch(
@@ -398,6 +409,7 @@ impl PostgresStore {
             .await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/graph.rs#graph_projection_vector_query_batch_excluding_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_batch_excluding_metadata
     pub async fn graph_projection_vector_query_batch_excluding_metadata(
         &self,
         queries: Vec<GraphProjectionVectorQuery>,

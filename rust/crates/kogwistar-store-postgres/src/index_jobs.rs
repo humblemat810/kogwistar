@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/index_jobs.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::*;
 
 pub(super) async fn enqueue_index_job<C>(
@@ -41,6 +42,7 @@ where
     rows.iter().map(index_job_from_row).collect()
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/index_jobs.rs#reconcile_join_index_jobs; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.reconcile_join_index_jobs
 pub(super) async fn reconcile_join_index_jobs<C>(
     client: &C,
     base_tables: &Tables,

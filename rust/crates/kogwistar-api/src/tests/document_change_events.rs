@@ -1,3 +1,4 @@
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/document_change_events.rs#ocr_change_event_payload_matches_shared_python_model_fixture; python=tests/server/test_document_change_event_payload.py#test_ocr_change_event_payload_matches_shared_python_model_fixture
 #[test]
 fn ocr_change_event_payload_matches_shared_python_model_fixture() {
     let fixture: Value = serde_json::from_str(include_str!(concat!(

@@ -1,4 +1,5 @@
 // Graph mutation validation and authority contracts. Python parity: kogwistar.engine_core lifecycle/write/persist subsystems.
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#is_tombstoned; python=kogwistar/engine_core/utils/metadata.py#is_tombstoned
 fn is_tombstoned(metadata: &Map<String, Value>) -> bool {
     metadata
         .get("lifecycle_status")
@@ -206,6 +207,7 @@ pub fn validate_graph_mutation_replay(
     Ok(())
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#validate_graph_mutation_batch; python=kogwistar/engine_core/graph_mutation_contract.py#validate_graph_mutation_batch
 /// Validate a store-owned atomic batch before opening its transaction.
 pub fn validate_graph_mutation_batch(batch: &GraphMutationBatch) -> StoreResult<()> {
     let first = batch
@@ -494,10 +496,12 @@ pub trait GraphMutationStore: Send + Sync {
     fn graph_authority_capability(&self) -> GraphAuthorityCapability {
         GraphAuthorityCapability::Unsupported
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     fn apply_graph_mutation(
         &self,
         mutation: GraphMutation,
     ) -> impl Future<Output = StoreResult<AppliedGraphMutation>> + Send;
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#apply_graph_mutations_atomic; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutations_atomic
     /// Apply a group under one authoritative transaction.
     ///
     /// The default is deliberately fail-closed.  Implementations must opt in
@@ -549,6 +553,7 @@ pub trait GraphMutationStore: Send + Sync {
         &self,
         read: GraphProjectionRead,
     ) -> impl Future<Output = StoreResult<Vec<GraphRecord>>> + Send;
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#graph_incident_edges; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_incident_edges
     /// Read incident edges from canonical edge records. Default is fail-closed
     /// so existing store implementations do not silently scan another backend.
     fn graph_incident_edges(
@@ -575,10 +580,12 @@ pub trait GraphMutationStore: Send + Sync {
             })
         }
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,
     ) -> impl Future<Output = StoreResult<Vec<VectorMatch>>> + Send;
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/sections/graph_mutations.rs#graph_projection_vector_query_excluding_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_excluding_metadata
     /// Apply metadata exclusions before vector top-k. Backends must override
     /// this when the filter is non-empty rather than filtering a truncated set.
     fn graph_projection_vector_query_excluding_metadata(

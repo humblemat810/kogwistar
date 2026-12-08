@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/control.rs; python=kogwistar/agent/control.py
 use crate::error::AgentError;
 use serde::{Deserialize, Serialize};
 
@@ -65,6 +66,7 @@ impl Default for ControlPointSpec {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/control.rs#ControlPointSpec; python=kogwistar/agent/control.py#ControlPointSpec
 impl ControlPointSpec {
     pub fn validate(&self) -> Result<(), AgentError> {
         if self.inbox_id.trim().is_empty() {
@@ -95,6 +97,7 @@ impl ControlPointSpec {
         Ok(())
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/control.rs#resolved_inbox_id; python=kogwistar/agent/control.py#ControlPointSpec.resolved_inbox_id
     pub fn resolved_inbox_id(&self, run_id: &str) -> String {
         if self.run_specific_inbox {
             format!("{}:run:{}", self.inbox_id, run_id)

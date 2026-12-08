@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/context.rs; python=kogwistar/agent/context.py
 use crate::error::AgentError;
 use crate::util::{canonical_json, sha256_hex};
 use kogwistar_runtime::RECORDED_RUNTIME_CONTRACT_VERSION;
@@ -61,6 +62,7 @@ impl Default for ContextPolicy {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/context.rs#ContextPolicy; python=kogwistar/agent/context.py#ContextPolicy
 impl ContextPolicy {
     pub fn validate(&self) -> Result<(), AgentError> {
         if self.max_items < 1 || self.max_chars < 1 {
@@ -102,7 +104,9 @@ impl Default for ContextSnapshot {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/context.rs#ContextSnapshot; python=kogwistar/agent/context.py#ContextSnapshot
 impl ContextSnapshot {
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/context.rs#stable_fingerprint; python=kogwistar/agent/context.py#ContextSnapshot.stable_fingerprint
     pub fn stable_fingerprint(&self) -> String {
         let value = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
         sha256_hex(canonical_json(&value).as_bytes())

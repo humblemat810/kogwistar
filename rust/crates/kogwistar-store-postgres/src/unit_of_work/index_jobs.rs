@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/index_jobs.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     pub async fn enqueue_index_job(&mut self, job: NewIndexJob) -> PostgresStoreResult<String> {
         require_namespace(&job.namespace)?;
@@ -77,6 +78,7 @@ impl PostgresUnitOfWork<'_> {
         )
         .await
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/index_jobs.rs#reconcile_join_index_jobs; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.reconcile_join_index_jobs
     pub async fn reconcile_join_index_jobs(
         &mut self,
         limit: usize,

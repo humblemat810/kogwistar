@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/tests/lane_messages.rs; python=tests/core/test_lane_message_meta_store_contract.py
 // Domain-focused tests; shared fixtures live in the parent test module.
 use super::*;
 
@@ -129,6 +130,7 @@ fn filtered_lane_claim_is_atomic_for_run_kind_recipient_and_ids() {
     drop(store);
     fs::remove_file(path).unwrap();
 }
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-sqlite/src/tests/lane_messages.rs#expired_lane_claim_cannot_be_finalized_before_reclaim; python=tests/core/test_lane_message_meta_store_contract.py#test_expired_lane_claim_cannot_be_finalized_before_reclaim
 #[test]
 fn expired_lane_claim_cannot_be_finalized_before_reclaim() {
     let (store, path) = store("expired-lane-claim");

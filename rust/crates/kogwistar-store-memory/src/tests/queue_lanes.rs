@@ -1,3 +1,4 @@
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/tests/queue_lanes.rs#expired_claim_token_cannot_mutate_queue_state; python=tests/core/test_claim_result.py#test_expired_claim_token_cannot_mutate_queue_state
     #[test]
     fn expired_claim_token_cannot_mutate_queue_state() {
         let store = InMemoryStore::new();
@@ -44,6 +45,7 @@
         assert!(block_on(store.mark_index_job_done("done", None)).unwrap());
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-memory/src/tests/queue_lanes.rs#expired_lane_claim_cannot_be_finalized_before_reclaim; python=tests/core/test_lane_message_meta_store_contract.py#test_expired_lane_claim_cannot_be_finalized_before_reclaim
     #[test]
     fn expired_lane_claim_cannot_be_finalized_before_reclaim() {
         let store = InMemoryStore::new();

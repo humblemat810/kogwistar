@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/index_jobs.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 impl PostgresStore {
@@ -50,6 +51,7 @@ impl PostgresStore {
         })
         .await
     }
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/store/index_jobs.rs#reconcile_join_index_jobs; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.reconcile_join_index_jobs
     pub async fn reconcile_join_index_jobs(
         &self,
         limit: usize,

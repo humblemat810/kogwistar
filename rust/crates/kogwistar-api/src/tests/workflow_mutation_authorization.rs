@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_mutation_authorization.rs; python=tests/mcp/test_chat_mcp_workflow_runtime_design.py
     #[tokio::test]
     async fn workflow_design_node_upsert_http_denial_matches_python_before_effect() {
         use axum::body::Body;
@@ -1357,6 +1358,7 @@
         let _ = std::fs::remove_file(path);
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/workflow_mutation_authorization.rs#mcp_workflow_design_node_delete_matches_shared_contract; python=tests/mcp/test_chat_mcp_workflow_runtime_design.py#test_mcp_workflow_design_node_delete_matches_shared_contract
     #[tokio::test]
     async fn mcp_workflow_design_node_delete_matches_shared_contract() {
         use axum::body::{Body, to_bytes};

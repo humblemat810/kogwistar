@@ -5,6 +5,7 @@ impl GraphMutationStore for PostgresStore {
         GraphAuthorityCapability::AtomicBatchWithIndexJobs
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
     async fn apply_graph_mutation(
         &self,
         mutation: GraphMutation,
@@ -14,6 +15,7 @@ impl GraphMutationStore for PostgresStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#apply_graph_mutations_atomic; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutations_atomic
     async fn apply_graph_mutations_atomic(
         &self,
         mutations: Vec<GraphMutation>,
@@ -41,6 +43,7 @@ impl GraphMutationStore for PostgresStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#graph_incident_edges; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_incident_edges
     async fn graph_incident_edges(
         &self,
         read: GraphIncidentEdgeRead,
@@ -59,6 +62,7 @@ impl GraphMutationStore for PostgresStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
     async fn graph_projection_vector_query(
         &self,
         query: GraphProjectionVectorQuery,
@@ -68,6 +72,7 @@ impl GraphMutationStore for PostgresStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#graph_projection_vector_query_excluding_metadata; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_excluding_metadata
     async fn graph_projection_vector_query_excluding_metadata(
         &self,
         query: GraphProjectionVectorQuery,
@@ -169,6 +174,7 @@ impl DocumentStore for PostgresStore {
             .map_err(trait_error)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/trait_impls/graph_mutations.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     async fn delete_document_projections_by_source_id(
         &self,
         scope: GraphScope,

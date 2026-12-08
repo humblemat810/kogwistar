@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/examples/mixed_mcp_authority_benchmark.rs; python=kogwistar/server_mcp_with_admin.py
 use axum::{
     Json, Router,
     body::Body,
@@ -829,6 +830,7 @@ fn success_response(response_value: Value, metrics: &NativeMetrics) -> Response<
         .expect("static benchmark MCP response headers are valid")
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/examples/mixed_mcp_authority_benchmark.rs#health; python=kogwistar/server_mcp_with_admin.py#health
 async fn health() -> Json<Value> {
     Json(json!({"status": "ready"}))
 }

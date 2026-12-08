@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs; python=kogwistar/agent/limits.py
 use crate::error::AgentError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -17,6 +18,7 @@ pub struct AgentBudgetPolicy {
     pub max_cost: Option<f64>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs#AgentBudgetPolicy; python=kogwistar/agent/limits.py#AgentBudgetPolicy
 impl AgentBudgetPolicy {
     pub fn from_map(map: &Map<String, Value>) -> Result<Self, AgentError> {
         let allowed = [
@@ -87,6 +89,7 @@ impl AgentBudgetPolicy {
         Ok(())
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs#limits; python=kogwistar/agent/limits.py#AgentBudgetPolicy.limits
     pub fn limits(&self) -> Map<String, Value> {
         let mut result = Map::new();
         for (key, value) in [
@@ -103,6 +106,7 @@ impl AgentBudgetPolicy {
         result
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs#seed; python=kogwistar/agent/limits.py#AgentBudgetPolicy.seed
     pub fn seed(&self, state: &mut crate::AgentState) {
         for (key, requested) in self.limits() {
             let current = state.get(&key).cloned();
@@ -157,6 +161,7 @@ fn remaining(limit: f64, used: f64) -> Value {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs#budget_hints; python=kogwistar/agent/limits.py#budget_hints
 pub fn budget_hints(state: &crate::AgentState) -> Map<String, Value> {
     let mut hints = Map::new();
     hints.insert(
@@ -186,6 +191,7 @@ pub fn budget_hints(state: &crate::AgentState) -> Map<String, Value> {
     hints
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/limits.rs#refresh_budget_hints; python=kogwistar/agent/limits.py#refresh_budget_hints
 pub fn refresh_budget_hints(state: &mut crate::AgentState) -> Map<String, Value> {
     let hints = budget_hints(state);
     state.insert(

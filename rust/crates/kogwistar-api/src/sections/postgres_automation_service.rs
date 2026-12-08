@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/postgres_automation_service.rs; python=kogwistar/server/chat_service.py
 impl PostgresRunApplicationService {
     fn service_run_owner_binding(
         requested_user_id: Option<&str>,
@@ -881,6 +882,7 @@ impl PostgresRunApplicationService {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/sections/postgres_automation_service.rs#repair_service_projections; python=kogwistar/server/chat_service.py#ChatRunService.repair_service_projections
     async fn repair_service_projections(
         &self,
         request: &ApiEffectRequest,

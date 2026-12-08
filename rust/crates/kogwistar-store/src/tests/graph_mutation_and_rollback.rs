@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_mutation_and_rollback.rs; python=tests/core/test_graph_mutation_contract.py
 fn fixture_payload(index: usize) -> Value {
     let fixture: Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -327,6 +328,7 @@ fn graph_mutation_batch_rejects_index_retry_counts_outside_portable_range() {
     assert!(boundary.is_ok());
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store/src/tests/graph_mutation_and_rollback.rs#graph_mutation_rejects_payload_and_projection_identity_drift; python=tests/core/test_graph_mutation_contract.py#test_graph_mutation_rejects_payload_and_projection_identity_drift
 #[test]
 fn graph_mutation_rejects_payload_and_projection_identity_drift() {
     let payload = fixture_payload(0);

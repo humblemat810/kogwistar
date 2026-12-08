@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/document_rollback.rs; python=kogwistar/engine_core/postgres_backend.py
 use super::*;
 use kogwistar_engine::canonical_revision::{
     CanonicalGraphEntitySnapshot, reconstruct_canonical_graph_entity,
@@ -10,6 +11,7 @@ use serde_json::{Map, json};
 const PAGE_SIZE_MAX: usize = 4096;
 const MAX_EDGE_PASSES: usize = 4096;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/document_rollback.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     /// Roll back source-document contributions and delete its projection in the
     /// caller's transaction. Python parity: `RollbackSubsystem.rollback_document`.

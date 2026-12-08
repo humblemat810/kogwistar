@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/projection_worker.rs; python=kogwistar/engine_core/jobs.py
 //! Durable graph-projection worker for external graph/vector stores.
 //!
 //! The queue store is the authority for job state. A provider result is saved
@@ -231,6 +232,7 @@ fn parse_embedding(value: Option<&Value>) -> StoreResult<Option<Vec<f32>>> {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/projection_worker.rs#retry_or_fail; python=kogwistar/engine_core/jobs.py#JobQueueSubsystem.retry_or_fail
 async fn retry_or_fail<Q: IndexJobWriteStore>(
     queue: &Q,
     job: &IndexJob,
@@ -1073,6 +1075,7 @@ mod tests {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/projection_worker.rs#enqueue; python=kogwistar/engine_core/jobs.py#JobQueueSubsystem.enqueue
     async fn enqueue(queue: &InMemoryStore, op: &str) {
         queue
             .enqueue_index_job(NewIndexJob {

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/embedding.rs; python=kogwistar/engine_core/embedding_profile.py
 //! Rust embedding providers for the shared Kogwistar embedding profile.
 //!
 //! Storage and query code consume normalized vectors; provider identity and
@@ -69,6 +70,7 @@ fn python_json_string(value: &str) -> Vec<u8> {
     output
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/embedding.rs#EmbeddingProfile; python=kogwistar/engine_core/embedding_profile.py#EmbeddingProfile
 impl EmbeddingProfile {
     pub fn validate(&self) -> Result<(), EmbeddingError> {
         if self.provider.trim().is_empty() || self.model.trim().is_empty() {
@@ -187,6 +189,7 @@ impl EmbeddingProfile {
         Value::Object(value)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/embedding.rs#fingerprint; python=kogwistar/engine_core/embedding_profile.py#EmbeddingProfile.fingerprint
     /// Return the same sorted compact-JSON SHA-256 fingerprint as Python's
     /// `EmbeddingProfile.fingerprint`.
     pub fn fingerprint(&self) -> String {
@@ -216,6 +219,7 @@ impl EmbeddingProfile {
         hex::encode(Sha256::digest(canonical))
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-engine/src/embedding.rs#endpoint_fingerprint; python=kogwistar/engine_core/embedding_profile.py#endpoint_fingerprint
     /// Match Python's endpoint fingerprinting: exclude credentials, query, and
     /// fragment while retaining normalized scheme, host, port, and path.
     pub fn endpoint_fingerprint(endpoint: &str) -> Result<String, EmbeddingError> {

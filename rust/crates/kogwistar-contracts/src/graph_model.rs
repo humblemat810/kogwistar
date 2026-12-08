@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_model.rs; python=kogwistar/ontology/models.py
 //! Typed, additive view over Python graph-model payloads.
 //!
 //! `GraphModelEnvelope` carries the Python model class out-of-band. The tag is
@@ -489,6 +490,7 @@ impl RawGraphModelEnvelopeV1 {
             .map_err(|error| GraphModelError::InvalidPayload(error.to_string()))
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/graph_model.rs#to_json; python=kogwistar/ontology/models.py#OntologyPackage.to_json
     /// Serialize the envelope while embedding its payload without reparsing it.
     pub fn to_json(&self) -> Result<String, GraphModelError> {
         serde_json::to_string(self)

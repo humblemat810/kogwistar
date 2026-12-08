@@ -1,5 +1,6 @@
 use super::super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/mutations.rs#apply_graph_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_mutation
 pub(crate) async fn apply_graph_mutation<C>(
     client: &C,
     tables: &Tables,
@@ -110,6 +111,7 @@ where
     })
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/mutations.rs#apply_graph_metadata_patch_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_metadata_patch_mutation
 pub(crate) async fn apply_graph_metadata_patch_mutation<C>(
     client: &C,
     tables: &Tables,
@@ -243,6 +245,7 @@ where
     }))
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/mutations.rs#apply_graph_delete_mutation; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.apply_graph_delete_mutation
 pub(crate) async fn apply_graph_delete_mutation<C>(
     client: &C,
     tables: &Tables,

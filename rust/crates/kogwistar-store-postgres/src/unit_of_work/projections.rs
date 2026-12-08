@@ -1,5 +1,6 @@
 use super::*;
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/projections.rs#PostgresUnitOfWork; python=kogwistar/engine_core/postgres_backend.py#PostgresUnitOfWork
 impl PostgresUnitOfWork<'_> {
     pub async fn replace_named_projection(
         &mut self,
@@ -66,6 +67,7 @@ impl PostgresUnitOfWork<'_> {
         clear_projection_namespace(&self.transaction, &self.tables, namespace).await
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/unit_of_work/projections.rs#delete_document_projections_by_source_id; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.delete_document_projections_by_source_id
     /// Delete source-document rows within this unit of work.
     /// Python parity: `PgVectorBackend.document_delete(where={"doc_id": ...})`.
     pub async fn delete_document_projections_by_source_id(

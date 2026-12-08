@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-conversation/src/native_answer_project.rs; python=kogwistar/conversation/agentic_answering.py
 use kogwistar_contracts::{GraphDefaultAclIntentV1, GraphMutationBatchV2};
 use kogwistar_runtime::{
     NativeOperationOutput, NativeOperationRegistrationError, NativeOperationRegistry,
@@ -56,6 +57,7 @@ fn string_ids(state: &Map<String, Value>) -> Result<Vec<String>, RuntimeNativeEx
         .collect()
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-conversation/src/native_answer_project.rs#pointer_id; python=kogwistar/conversation/agentic_answering.py#pointer_id
 fn pointer_id(scope: &str, target_id: &str) -> String {
     crate::native_answer_persist::stable_conversation_id(
         "ptr",
@@ -110,6 +112,7 @@ fn record_map(
     Ok(result)
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-conversation/src/native_answer_project.rs#snapshot_hash; python=kogwistar/conversation/agentic_answering.py#snapshot_hash
 fn snapshot_hash(value: &Value) -> Result<String, RuntimeNativeExecutionError> {
     let bytes = serde_json::to_vec(value)
         .map_err(|_| invalid("authorized_pointer_records", "snapshot is not serializable"))?;

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/lib.rs; python=tests/core/test_rust_contract_differential.py
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -1657,6 +1658,7 @@ mod tests {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/lib.rs#canonical_json_matches_python_golden; python=tests/core/test_rust_contract_differential.py#test_canonical_json_matches_python_golden
     #[test]
     fn canonical_json_matches_python_golden() {
         for case in fixture()["canonical_json"].as_array().unwrap() {
@@ -1748,6 +1750,7 @@ mod tests {
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-contracts/src/lib.rs#evidence_hash_matches_python_golden; python=tests/core/test_rust_contract_differential.py#test_evidence_hash_matches_python_golden
     #[test]
     fn evidence_hash_matches_python_golden() {
         for case in fixture()["evidence_hashes"].as_array().unwrap() {

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/store.rs; python=kogwistar/engine_core/postgres_backend.py
 //! The kogwistar store traits over a PGlite database.
 //!
 //! This is the PGlite backend for the shared kogwistar storage contract. It
@@ -57,6 +58,7 @@ impl<T: PgliteTransport> PgliteStore<T> {
         &self.transport
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-pglite/src/store.rs#ensure_schema; python=kogwistar/engine_core/postgres_backend.py#PgVectorBackend.ensure_schema
     /// Create the shared kogwistar schema and the graph projection schema.
     pub async fn ensure_schema(&self, embedding_dim: usize) -> StoreResult<()> {
         let sql = crate::ensure_graph_schema_sql(&self.tables.schema, embedding_dim, false)

@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/queries.rs; python=kogwistar/engine_core/rust_postgres_session.py
 use super::super::*;
 
 const ACTIVE_LIFECYCLE_PREDICATE: &str =
@@ -16,6 +17,7 @@ where
     graph_projection_records_with_lock(client, tables, read, after_id, keyset_page, false).await
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/queries.rs#graph_incident_edges; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_incident_edges
 pub(crate) async fn graph_incident_edges<C>(
     client: &C,
     tables: &Tables,
@@ -248,6 +250,7 @@ where
     rows.iter().map(graph_record_from_row).collect()
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/queries.rs#graph_projection_vector_query; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query
 pub(crate) async fn graph_projection_vector_query<C>(
     client: &C,
     tables: &Tables,
@@ -366,6 +369,7 @@ where
         .collect()
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-store-postgres/src/graph/queries.rs#graph_projection_vector_query_batch; python=kogwistar/engine_core/rust_postgres_session.py#RustEnginePostgresMetaStore.graph_projection_vector_query_batch
 pub(crate) async fn graph_projection_vector_query_batch<C>(
     client: &C,
     tables: &Tables,

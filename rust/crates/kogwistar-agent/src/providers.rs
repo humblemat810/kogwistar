@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/providers.rs; python=kogwistar/agent/providers.py
 use crate::error::AgentError;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -20,6 +21,7 @@ pub struct ProviderIdentity {
     pub version: String,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/providers.rs#ProviderIdentity; python=kogwistar/agent/providers.py#ProviderIdentity
 impl ProviderIdentity {
     pub fn new(
         provider_id: impl Into<String>,
@@ -50,6 +52,7 @@ pub struct ProviderRegistration {
     pub generation: u64,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/providers.rs#ProviderRegistration; python=kogwistar/agent/providers.py#ProviderRegistration
 impl std::fmt::Debug for ProviderRegistration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProviderRegistration")
@@ -65,6 +68,7 @@ pub struct ProviderRegistry {
     generations: RwLock<HashMap<String, u64>>,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/providers.rs#ProviderRegistry; python=kogwistar/agent/providers.py#ProviderRegistry
 impl ProviderRegistry {
     pub fn new() -> Self {
         Self::default()
@@ -132,6 +136,7 @@ impl ProviderRegistry {
         }
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/providers.rs#run_if_active; python=kogwistar/agent/providers.py#ProviderRegistry.run_if_active
     pub fn run_if_active<T>(
         &self,
         registration: &ProviderRegistration,

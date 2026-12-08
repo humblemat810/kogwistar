@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-conversation/src/native_answer_generation.rs; python=kogwistar/conversation/agentic_answering.py
 #![cfg_attr(not(feature = "native-provider"), allow(dead_code, unused_imports))]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -555,6 +556,7 @@ impl OpenAiCompatibleChatConfig {
         Ok(events)
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-conversation/src/native_answer_generation.rs#answer; python=kogwistar/conversation/agentic_answering.py#AgenticAnsweringAgent.answer
     #[cfg(test)]
     #[cfg(feature = "native-provider")]
     pub async fn answer(

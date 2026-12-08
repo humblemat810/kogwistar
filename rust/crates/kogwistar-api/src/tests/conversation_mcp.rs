@@ -1,3 +1,4 @@
+// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/conversation_mcp.rs; python=tests/mcp/test_chat_mcp_conversation_tools.py
     #[test]
     fn run_steps_limit_is_mcp_scoped_and_rest_shape_remains_unbounded() {
         let event = |seq: i64| ServerRunEvent {
@@ -213,6 +214,7 @@
         );
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-api/src/tests/conversation_mcp.rs#mcp_conversation_cancel_run_matches_shared_contract; python=tests/mcp/test_chat_mcp_conversation_tools.py#test_mcp_conversation_cancel_run_matches_shared_contract
     #[tokio::test]
     async fn mcp_conversation_cancel_run_matches_shared_contract() {
         use axum::body::{Body, to_bytes};

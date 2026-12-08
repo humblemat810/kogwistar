@@ -61,6 +61,7 @@ impl Default for WhisperConfig {
     }
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/profile.rs#WhisperConfig; python=kogwistar/agent/whisper.py#WhisperConfig
 impl WhisperConfig {
     pub fn validate(&self) -> Result<(), AgentError> {
         if self.tool_limit > 3 {
@@ -120,6 +121,7 @@ pub struct AgentProfile {
     pub acl_required: bool,
 }
 
+/// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/profile.rs#AgentProfile; python=kogwistar/agent/profile.py#AgentProfile
 impl AgentProfile {
     pub fn new(agent_id: impl Into<String>) -> Self {
         Self {
@@ -154,6 +156,7 @@ impl AgentProfile {
         Ok(())
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/profile.rs#effective_capabilities; python=kogwistar/agent/profile.py#AgentProfile.effective_capabilities
     pub fn effective_capabilities(
         &self,
         caller_capabilities: &[String],
@@ -174,6 +177,7 @@ impl AgentProfile {
             .collect()
     }
 
+    /// PYTHON_PARITY_NOTE_V1: rust=rust/crates/kogwistar-agent/src/profile.rs#stable_json; python=kogwistar/agent/profile.py#AgentProfile.stable_json
     pub fn stable_json(&self) -> String {
         let value = serde_json::to_value(self).unwrap_or(Value::Null);
         canonical_json(&value)
