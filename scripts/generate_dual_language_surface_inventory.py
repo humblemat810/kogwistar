@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from rust_source import read_rust_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "contracts" / "dual-language-surface-inventory-v1.json"
@@ -125,10 +127,10 @@ def _rust_syscall_route_literals(region: str, operations: set[str]) -> set[str]:
 
 def _rust_backend_syscall_inventory(operations: list[str]) -> dict[str, Any]:
     operation_set = set(operations)
-    sqlite_source = RUST_SQLITE_SERVICE.read_text(encoding="utf-8")
-    sqlite_chroma_source = RUST_SQLITE_CHROMA_SERVICE.read_text(encoding="utf-8")
-    postgres_source = RUST_POSTGRES_SERVICE.read_text(encoding="utf-8")
-    memory_source = RUST_MEMORY_SERVICE.read_text(encoding="utf-8")
+    sqlite_source = read_rust_source(RUST_SQLITE_SERVICE)
+    sqlite_chroma_source = read_rust_source(RUST_SQLITE_CHROMA_SERVICE)
+    postgres_source = read_rust_source(RUST_POSTGRES_SERVICE)
+    memory_source = read_rust_source(RUST_MEMORY_SERVICE)
 
     sqlite_generic = _rust_syscall_match_arms(
         _rust_method_region(sqlite_source, "syscall_effect"), operation_set
@@ -185,7 +187,7 @@ def build_inventory() -> dict[str, Any]:
     deferrals = json.loads(RUST_PORT_MANIFEST.read_text(encoding="utf-8"))[
         "server_operation_deferrals"
     ]
-    rust_mcp = _rust_mcp_allowlist(RUST_MCP.read_text(encoding="utf-8"))
+    rust_mcp = _rust_mcp_allowlist(read_rust_source(RUST_MCP))
     pending_routes = {
         (operation["method"], operation["path"])
         for group in deferrals["route_groups"]
@@ -194,7 +196,7 @@ def build_inventory() -> dict[str, Any]:
     transport_routes = {
         tuple(pair)
         for pair in _string_pairs(
-            RUST_CUTOVER.read_text(encoding="utf-8"), "TRANSPORT_OWNED_HTTP_ROUTES"
+            read_rust_source(RUST_CUTOVER), "TRANSPORT_OWNED_HTTP_ROUTES"
         )
     }
     pending_syscalls = deferrals["syscall_group"]["operations"]
@@ -202,7 +204,7 @@ def build_inventory() -> dict[str, Any]:
         PYTHON_SYSCALLS.read_text(encoding="utf-8")
     )
     rust_syscalls = _rust_syscall_operations(
-        RUST_SYSCALLS.read_text(encoding="utf-8")
+        read_rust_source(RUST_SYSCALLS)
     )
     python_syscall_set = set(python_syscalls)
     rust_syscall_set = set(rust_syscalls)

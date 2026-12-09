@@ -216,6 +216,11 @@ def _rust_selector_link_errors(
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _read_rust_source(path: Path) -> str:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    return importlib.import_module("rust_source").read_rust_source(path)
 MANIFEST_PATH = ROOT / "contracts" / "rust-port-v1.json"
 DUAL_LANGUAGE_MANIFEST_PATH = (
     ROOT / "contracts" / "dual-language-capabilities-v1.json"
@@ -2318,7 +2323,7 @@ def test_python_chroma_facade_and_rust_chroma_service_are_distinct() -> None:
         ROOT / "rust" / "crates" / "kogwistar-api" / "src" / "sections" / "sqlite_service.rs"
     ).read_text(encoding="utf-8")
     assert "ChromaGraphStore::connect_entity_collections" in rust_sqlite_service
-    rust_runtime_config = (
+    rust_runtime_config = _read_rust_source(
         ROOT
         / "rust"
         / "crates"
@@ -2326,7 +2331,7 @@ def test_python_chroma_facade_and_rust_chroma_service_are_distinct() -> None:
         / "src"
         / "sections"
         / "contracts_and_runtime.rs"
-    ).read_text(encoding="utf-8")
+    )
     assert "KOGWISTAR_CHROMA_ENDPOINT" in rust_runtime_config
     chroma_tests = (
         ROOT / "tests" / "server" / "test_rust_api_chroma_interop_live.py"
