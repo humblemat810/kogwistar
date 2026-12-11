@@ -101,8 +101,33 @@ class ProvenanceReferenceV1(FrozenModel):
     raw_ref: str | None = None
 
     @classmethod
-    def graph_node(cls, node_id: str, **kwargs: JsonValue) -> "ProvenanceReferenceV1":
-        return cls(kind="graph_node", id=node_id, **kwargs)
+    def graph_node(
+        cls,
+        node_id: str,
+        *,
+        workspace_id: str | None = None,
+        graph_space: str | None = None,
+        source_revision_id: str | None = None,
+        revision_document_id: str | None = None,
+        source_digest: str | None = None,
+        source_cluster_id: str | None = None,
+        fragment: str | None = None,
+        locator: ProvenanceLocatorV1 | None = None,
+        raw_ref: str | None = None,
+    ) -> "ProvenanceReferenceV1":
+        return cls(
+            kind="graph_node",
+            id=node_id,
+            workspace_id=workspace_id,
+            graph_space=graph_space,
+            source_revision_id=source_revision_id,
+            revision_document_id=revision_document_id,
+            source_digest=source_digest,
+            source_cluster_id=source_cluster_id,
+            fragment=fragment,
+            locator=locator,
+            raw_ref=raw_ref,
+        )
 
     def public_uri(self) -> str | None:
         if self.kind != "external_resource":
@@ -555,9 +580,9 @@ class ProvenanceResolver:
         if visibility == "scope":
             return bool(principal.security_scope) and principal.security_scope == metadata.get("security_scope")
         if visibility == "shared":
-            return principal.principal_id in {str(value) for value in metadata.get("shared_with_principals", [])}
+            return principal.principal_id in set(_metadata_ids(metadata, "shared_with_principals"))
         if visibility == "group":
-            return bool(set(principal.groups) & {str(value) for value in metadata.get("shared_with_groups", [])})
+            return bool(set(principal.groups) & set(_metadata_ids(metadata, "shared_with_groups")))
         return False
 
     def _validate_locator(self, reference: ProvenanceReferenceV1) -> tuple[ResolutionStatus | None, str | None, ProvenanceReferenceV1]:
