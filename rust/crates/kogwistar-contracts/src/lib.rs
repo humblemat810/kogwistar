@@ -23,6 +23,7 @@ mod graph_slice;
 mod native_seam;
 mod ontology;
 mod projection_checkpoint;
+mod provenance;
 mod provider_event;
 mod provider_request;
 mod search_index;
@@ -95,6 +96,7 @@ pub use ontology::{
 pub use projection_checkpoint::{
     PROJECTION_CHECKPOINT_WIRE_VERSION, ProjectionCheckpointV1, ProjectionCheckpointValidationError,
 };
+pub use provenance::*;
 pub use provider_event::{
     PROVIDER_EVENT_CONTRACT_VERSION, ProviderEventContractError, ProviderEventV1,
     provider_event_from_str,

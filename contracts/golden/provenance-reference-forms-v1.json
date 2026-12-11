@@ -1,0 +1,60 @@
+[
+  {
+    "value": "node-123",
+    "kind": "graph_node",
+    "id": "node-123"
+  },
+  {
+    "value": "node-id://ws/facts/node/node-123",
+    "kind": "graph_node",
+    "id": "node-123",
+    "workspace_id": "ws",
+    "graph_space": "facts"
+  },
+  {
+    "value": "node_id://ws/facts/node/node-123",
+    "kind": "opaque",
+    "id": "node_id://ws/facts/node/node-123"
+  },
+  {
+    "value": "document/doc-1",
+    "kind": "document",
+    "id": "doc-1"
+  },
+  {
+    "value": "document_collection/doc-1",
+    "kind": "collection",
+    "id": "doc-1"
+  },
+  {
+    "value": "conversation/c1#node-9",
+    "kind": "document",
+    "id": "c1",
+    "graph_space": "conversation",
+    "fragment": "node-9"
+  },
+  {
+    "value": "workflow/_wf:run-1",
+    "kind": "document",
+    "id": "_wf:run-1",
+    "graph_space": "workflow"
+  },
+  {
+    "value": "doc://doc-1#cluster-7",
+    "kind": "document",
+    "id": "doc-1",
+    "source_cluster_id": "cluster-7",
+    "fragment": "cluster-7"
+  },
+  {
+    "value": "https://example.test/a#span",
+    "kind": "external_resource",
+    "id": "https://example.test/a#span",
+    "fragment": "span"
+  },
+  {
+    "value": "N/A",
+    "kind": "opaque",
+    "id": "N/A"
+  }
+]
