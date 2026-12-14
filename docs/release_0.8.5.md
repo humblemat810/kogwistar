@@ -15,7 +15,7 @@
   PostgreSQL.
 - Broader Python lane-message suite: 42/42 passed.
 - Core pull-request CI run `49191130650` passed the required matrix; the
-  full `ci_full` dispatch is the release gate for the existing Python/Rust
-  PostgreSQL lane-message oracle selectors.
+  release CI now runs the existing Python/Rust PostgreSQL lane-message oracle
+  selectors directly in the native-extension PostgreSQL parity job.
 - Downstream LLM-Wiki focused regression set passed 11/11 after the repair.
 - Targeted Ruff checks passed.
