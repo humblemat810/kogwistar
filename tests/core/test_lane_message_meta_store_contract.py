@@ -13,16 +13,7 @@ from kogwistar.messaging.models import ProjectedLaneMessageRow
 pytestmark = pytest.mark.core
 
 
-@pytest.mark.parametrize(
-    "meta_factory",
-    [
-        lambda tmp_path: InMemoryMetaStore(),
-        lambda tmp_path: _sqlite_meta(tmp_path),
-    ],
-    ids=["in-memory", "sqlite"],
-)
-def test_lane_message_projection_contract(meta_factory, tmp_path):
-    meta = meta_factory(tmp_path)
+def _assert_lane_message_projection_contract(meta) -> None:
     meta.project_lane_message(
         message_id="msg-1",
         namespace="ns-a",
@@ -56,6 +47,15 @@ def test_lane_message_projection_contract(meta_factory, tmp_path):
         payload_json='{"entity_id":"n-2"}',
     )
 
+    primitive_row = meta._lane_message_get_row(message_id="msg-1")
+    assert primitive_row is not None
+    assert primitive_row.message_id == "msg-1"
+    primitive_rows = meta._lane_message_list_rows(
+        namespace="ns-a",
+        inbox_id="inbox:worker:index",
+    )
+    assert [row.message_id for row in primitive_rows] == ["msg-1", "msg-2"]
+
     listed = meta.list_projected_lane_messages(namespace="ns-a", inbox_id="inbox:worker:index")
     assert [row.seq for row in listed] == [1, 2]
     assert [row.conversation_seq for row in listed] == [1, 2]
@@ -84,6 +84,31 @@ def test_lane_message_projection_contract(meta_factory, tmp_path):
     assert status_by_id["msg-1"] == "completed"
     assert status_by_id["msg-2"] == "pending"
     assert retry_by_id["msg-2"] == 1
+
+
+@pytest.mark.parametrize(
+    "meta_factory",
+    [
+        lambda tmp_path: InMemoryMetaStore(),
+        lambda tmp_path: _sqlite_meta(tmp_path),
+    ],
+    ids=["in-memory", "sqlite"],
+)
+def test_lane_message_projection_contract(meta_factory, tmp_path):
+    meta = meta_factory(tmp_path)
+    _assert_lane_message_projection_contract(meta)
+
+
+def test_postgres_lane_message_projection_contract(
+    sa_engine,
+    pg_dsn: str | None,
+    pg_schema: str | None,
+) -> None:
+    if sa_engine is None or pg_dsn is None or pg_schema is None:
+        pytest.skip("PostgreSQL fixture/DSN unavailable")
+    meta = EnginePostgresMetaStore(engine=sa_engine, schema=pg_schema)
+    meta.ensure_initialized()
+    _assert_lane_message_projection_contract(meta)
 
 
 def test_lane_message_projection_rebuild_is_backend_parity(tmp_path):

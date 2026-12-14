@@ -342,6 +342,12 @@ Tasks:
 - [x] visibility smoke test for send, claim, retry
 - [x] visibility / audit smoke tests for send, claim, retry, dead-letter
 
+Regression closure (2026-12-14): Python SQLite and Postgres now implement the
+shared lane-message read/list primitives required by idempotent sends. The
+frozen Python backend contract passed 3/3 cells, and the broader lane-message
+suite passed 42/42. The existing Python/Rust PostgreSQL oracle selectors remain
+the CI parity gate.
+
 ### Phase 6 - Rollout
 
 - [x] keep old path alive until new contract is pinned
