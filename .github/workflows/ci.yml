@@ -976,6 +976,17 @@ jobs:
           tests/core/test_rust_store_graph_mutation_differential.py::test_python_node_and_edge_payloads_round_trip_through_rust_graph_mutation
           -q -p no:cacheprovider
 
+      - name: Verify Python/Rust PostgreSQL lane-message parity
+        env:
+          ANONYMIZED_TELEMETRY: "FALSE"
+          GKE_TEST_PG_IMAGE: "pgvector/pgvector:pg16"
+          KOGWISTAR_LOG_LEVEL: "WARNING"
+        run: >-
+          python -m pytest
+          tests/core/test_rust_store_lane_messages_differential.py::test_postgres_queue_lane_valid_invalid_fixture_matches_python_rust
+          tests/core/test_rust_store_lane_messages_differential.py::test_postgres_lane_python_rust_and_concurrency
+          -q -p no:cacheprovider
+
       - name: Verify mixed Python/Rust PostgreSQL bootstrap serialization
         env:
           ANONYMIZED_TELEMETRY: "FALSE"
