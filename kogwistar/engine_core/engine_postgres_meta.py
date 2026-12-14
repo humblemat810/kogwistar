@@ -1495,6 +1495,95 @@ class EnginePostgresMetaStore(LaneMessageMetaStoreMixin):
             )
             return int(result.rowcount or 0)
 
+    def _lane_message_get_row(
+        self, *, message_id: str
+    ) -> ProjectedLaneMessageRow | None:
+        table = f"{self.schema}.projected_lane_messages"
+        with self.transaction() as conn:
+            row = conn.execute(
+                sa.text(
+                    f"""
+                    SELECT message_id, namespace, purpose, inbox_id, conversation_id,
+                           recipient_id, sender_id, msg_type, status, seq, conversation_seq,
+                           claimed_by, lease_until, retry_count, created_at, available_at,
+                           run_id, step_id, correlation_id, payload_json, error_json,
+                           prev_message_id, next_message_id, inbox_tail_message_id,
+                           conversation_tail_message_id
+                    FROM {table}
+                    WHERE message_id = :message_id
+                    LIMIT 1
+                    """
+                ),
+                {"message_id": str(message_id)},
+            ).mappings().first()
+        if row is None:
+            return None
+        return ProjectedLaneMessageRow(
+            message_id=str(row.get("message_id")),
+            namespace=str(row.get("namespace")),
+            purpose=str(row.get("purpose") or "user_visible"),
+            inbox_id=str(row.get("inbox_id")),
+            conversation_id=str(row.get("conversation_id")),
+            recipient_id=str(row.get("recipient_id")),
+            sender_id=str(row.get("sender_id")),
+            msg_type=str(row.get("msg_type")),
+            status=str(row.get("status")),
+            seq=_int_or_default(row.get("seq")),
+            conversation_seq=_int_or_default(row.get("conversation_seq")),
+            claimed_by=(str(row.get("claimed_by")) if row.get("claimed_by") is not None else None),
+            lease_until=None,
+            retry_count=_int_or_default(row.get("retry_count")),
+            created_at=_int_or_default(row.get("created_at")),
+            available_at=_int_or_default(row.get("available_at")),
+            run_id=(str(row.get("run_id")) if row.get("run_id") is not None else None),
+            step_id=(str(row.get("step_id")) if row.get("step_id") is not None else None),
+            correlation_id=(str(row.get("correlation_id")) if row.get("correlation_id") is not None else None),
+            payload_json=(str(row.get("payload_json")) if row.get("payload_json") is not None else None),
+            error_json=(str(row.get("error_json")) if row.get("error_json") is not None else None),
+            prev_message_id=(str(row.get("prev_message_id")) if row.get("prev_message_id") is not None else None),
+            next_message_id=(str(row.get("next_message_id")) if row.get("next_message_id") is not None else None),
+            inbox_tail_message_id=(str(row.get("inbox_tail_message_id")) if row.get("inbox_tail_message_id") is not None else None),
+            conversation_tail_message_id=(str(row.get("conversation_tail_message_id")) if row.get("conversation_tail_message_id") is not None else None),
+        )
+
+    def _lane_message_list_rows(
+        self,
+        *,
+        namespace: str | None = None,
+        purpose: str | None = None,
+        inbox_id: str | None = None,
+        run_id: str | None = None,
+        conversation_id: str | None = None,
+        status: str | None = None,
+        msg_type: str | None = None,
+        sender_id: str | None = None,
+        recipient_id: str | None = None,
+        correlation_id: str | None = None,
+        reply_to_message_id: str | None = None,
+        created_at_gte: int | None = None,
+        created_at_lte: int | None = None,
+        available_at_gte: int | None = None,
+        available_at_lte: int | None = None,
+    ) -> list[ProjectedLaneMessageRow]:
+        return self.list_projected_lane_messages(
+            namespace=str(namespace or "default"),
+            purpose=purpose,
+            inbox_id=inbox_id,
+            run_id=run_id,
+            conversation_id=conversation_id,
+            status=status,
+            msg_type=msg_type,
+            sender_id=sender_id,
+            recipient_id=recipient_id,
+            correlation_id=correlation_id,
+            reply_to_message_id=reply_to_message_id,
+            created_at_gte=created_at_gte,
+            created_at_lte=created_at_lte,
+            available_at_gte=available_at_gte,
+            available_at_lte=available_at_lte,
+            limit=None,
+        )
+
     def list_projected_lane_messages(
         self,
         *,
@@ -1513,12 +1602,12 @@ class EnginePostgresMetaStore(LaneMessageMetaStoreMixin):
         created_at_lte: int | None = None,
         available_at_gte: int | None = None,
         available_at_lte: int | None = None,
-        limit: int = 1000,
+        limit: int | None = 1000,
         newest_first: bool = False,
     ) -> list[ProjectedLaneMessageRow]:
         table = f"{self.schema}.projected_lane_messages"
         where = ["namespace = :namespace"]
-        params: dict[str, Any] = {"namespace": str(namespace), "limit": int(limit)}
+        params: dict[str, Any] = {"namespace": str(namespace)}
         _ = reply_to_message_id
         if purpose is not None:
             where.append("purpose = :purpose")
@@ -1560,6 +1649,10 @@ class EnginePostgresMetaStore(LaneMessageMetaStoreMixin):
             where.append("available_at <= :available_at_lte")
             params["available_at_lte"] = int(available_at_lte)
         order_dir = "DESC" if newest_first else "ASC"
+        limit_clause = ""
+        if limit is not None:
+            params["limit"] = int(limit)
+            limit_clause = " LIMIT :limit"
         with self.transaction() as conn:
             rows = conn.execute(
                 sa.text(
@@ -1573,7 +1666,7 @@ class EnginePostgresMetaStore(LaneMessageMetaStoreMixin):
                     FROM {table}
                     WHERE {' AND '.join(where)}
                     ORDER BY created_at {order_dir}, seq {order_dir}, message_id {order_dir}
-                    LIMIT :limit
+                    {limit_clause}
                     """
                 ),
                 params,

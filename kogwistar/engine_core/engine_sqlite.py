@@ -1582,6 +1582,91 @@ class EngineSQLite(LaneMessageMetaStoreMixin):
             )
             return int(cur.rowcount or 0)
 
+    def _lane_message_get_row(
+        self, *, message_id: str
+    ) -> ProjectedLaneMessageRow | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT message_id, namespace, purpose, inbox_id, conversation_id, recipient_id, sender_id,
+                       msg_type, status, seq, conversation_seq, claimed_by, lease_until,
+                       retry_count, created_at, available_at, run_id, step_id, correlation_id,
+                       payload_json, error_json, prev_message_id, next_message_id,
+                       inbox_tail_message_id, conversation_tail_message_id
+                FROM projected_lane_messages
+                WHERE message_id = ?
+                LIMIT 1
+                """,
+                (str(message_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return ProjectedLaneMessageSqlRow(
+            message_id=str(row[0]),
+            namespace=str(row[1]),
+            purpose=str(row[2] or "user_visible"),
+            inbox_id=str(row[3]),
+            conversation_id=str(row[4]),
+            recipient_id=str(row[5]),
+            sender_id=str(row[6]),
+            msg_type=str(row[7]),
+            status=str(row[8]),
+            seq=int(row[9]),
+            conversation_seq=int(row[10]),
+            claimed_by=None if row[11] is None else str(row[11]),
+            lease_until=None if row[12] is None else int(row[12]),
+            retry_count=int(row[13]),
+            created_at=int(row[14]),
+            available_at=int(row[15]),
+            run_id=None if row[16] is None else str(row[16]),
+            step_id=None if row[17] is None else str(row[17]),
+            correlation_id=None if row[18] is None else str(row[18]),
+            payload_json=None if row[19] is None else str(row[19]),
+            error_json=None if row[20] is None else str(row[20]),
+            prev_message_id=None if row[21] is None else str(row[21]),
+            next_message_id=None if row[22] is None else str(row[22]),
+            inbox_tail_message_id=None if row[23] is None else str(row[23]),
+            conversation_tail_message_id=None if row[24] is None else str(row[24]),
+        ).as_row()
+
+    def _lane_message_list_rows(
+        self,
+        *,
+        namespace: str | None = None,
+        purpose: str | None = None,
+        inbox_id: str | None = None,
+        run_id: str | None = None,
+        conversation_id: str | None = None,
+        status: str | None = None,
+        msg_type: str | None = None,
+        sender_id: str | None = None,
+        recipient_id: str | None = None,
+        correlation_id: str | None = None,
+        reply_to_message_id: str | None = None,
+        created_at_gte: int | None = None,
+        created_at_lte: int | None = None,
+        available_at_gte: int | None = None,
+        available_at_lte: int | None = None,
+    ) -> list[ProjectedLaneMessageRow]:
+        return self.list_projected_lane_messages(
+            namespace=str(namespace or "default"),
+            purpose=purpose,
+            inbox_id=inbox_id,
+            run_id=run_id,
+            conversation_id=conversation_id,
+            status=status,
+            msg_type=msg_type,
+            sender_id=sender_id,
+            recipient_id=recipient_id,
+            correlation_id=correlation_id,
+            reply_to_message_id=reply_to_message_id,
+            created_at_gte=created_at_gte,
+            created_at_lte=created_at_lte,
+            available_at_gte=available_at_gte,
+            available_at_lte=available_at_lte,
+            limit=-1,
+        )
+
     def list_projected_lane_messages(
         self,
         *,
