@@ -686,16 +686,12 @@ fn graph_mutation_scope_allowed(scope: &GraphScope, security_scope: &Value) -> b
     {
         return false;
     }
-    if let Some(workspace) = security_scope.get("workspace").and_then(Value::as_str)
-        && !workspace.is_empty()
-        && scope.workspace_id.as_deref() != Some(workspace)
-    {
+    let requested_workspace = security_scope.get("workspace").and_then(Value::as_str);
+    if scope.workspace_id.as_deref() != requested_workspace {
         return false;
     }
-    if let Some(graph_space) = security_scope.get("graph_space").and_then(Value::as_str)
-        && !graph_space.is_empty()
-        && scope.graph_space.as_deref() != Some(graph_space)
-    {
+    let requested_graph_space = security_scope.get("graph_space").and_then(Value::as_str);
+    if scope.graph_space.as_deref() != requested_graph_space {
         return false;
     }
     true
