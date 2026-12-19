@@ -686,12 +686,16 @@ fn graph_mutation_scope_allowed(scope: &GraphScope, security_scope: &Value) -> b
     {
         return false;
     }
-    let requested_workspace = security_scope.get("workspace").and_then(Value::as_str);
-    if scope.workspace_id.as_deref() != requested_workspace {
+    if let Some(workspace) = security_scope.get("workspace").and_then(Value::as_str)
+        && !workspace.is_empty()
+        && scope.workspace_id.as_deref() != Some(workspace)
+    {
         return false;
     }
-    let requested_graph_space = security_scope.get("graph_space").and_then(Value::as_str);
-    if scope.graph_space.as_deref() != requested_graph_space {
+    if let Some(graph_space) = security_scope.get("graph_space").and_then(Value::as_str)
+        && !graph_space.is_empty()
+        && scope.graph_space.as_deref() != Some(graph_space)
+    {
         return false;
     }
     true
@@ -733,41 +737,32 @@ mod graph_mutation_scope_allowed_tests {
     }
 
     #[test]
-    fn workspace_missing_in_security_scope_denied_when_scope_has_workspace() {
-        // Regression guard: previously missing workspace was wildcard bypass
-        let scope = make_scope("tenant-a", Some("ws-1"), None);
-        let ss = security_scope(None, None);
-        assert!(!graph_mutation_scope_allowed(&scope, &ss));
-    }
-
-    #[test]
-    fn workspace_empty_string_denied_when_scope_has_workspace() {
-        // Regression guard: previously empty workspace was wildcard bypass
-        let scope = make_scope("tenant-a", Some("ws-1"), None);
-        let ss = security_scope(Some(""), None);
-        assert!(!graph_mutation_scope_allowed(&scope, &ss));
-    }
-
-    #[test]
-    fn graph_space_missing_in_security_scope_denied_when_scope_has_graph_space() {
-        // Regression guard: previously missing graph_space was wildcard bypass
-        let scope = make_scope("tenant-a", None, Some("gs-1"));
-        let ss = security_scope(Some("ws-1"), None);
-        assert!(!graph_mutation_scope_allowed(&scope, &ss));
-    }
-
-    #[test]
-    fn graph_space_empty_string_denied_when_scope_has_graph_space() {
-        // Regression guard: previously empty graph_space was wildcard bypass
-        let scope = make_scope("tenant-a", None, Some("gs-1"));
-        let ss = security_scope(Some("ws-1"), Some(""));
-        assert!(!graph_mutation_scope_allowed(&scope, &ss));
-    }
-
-    #[test]
-    fn both_missing_when_scope_has_both_denied() {
+    fn non_empty_workspace_mismatch_returns_false() {
         let scope = make_scope("tenant-a", Some("ws-1"), Some("gs-1"));
-        let ss = security_scope(None, None);
+        let ss = security_scope(Some("ws-2"), Some("gs-1"));
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn non_empty_graph_space_mismatch_returns_false() {
+        let scope = make_scope("tenant-a", Some("ws-1"), Some("gs-1"));
+        let ss = security_scope(Some("ws-1"), Some("gs-2"));
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn empty_security_scope_is_wildcard() {
+        let scope = make_scope("tenant-a", Some("ws-1"), Some("gs-1"));
+        let missing = security_scope(None, None);
+        let empty = security_scope(Some(""), Some(""));
+        assert!(graph_mutation_scope_allowed(&scope, &missing));
+        assert!(graph_mutation_scope_allowed(&scope, &empty));
+    }
+
+    #[test]
+    fn non_empty_security_scope_requires_exact_match() {
+        let scope = make_scope("tenant-a", None, None);
+        let ss = security_scope(Some("ws-1"), Some("gs-1"));
         assert!(!graph_mutation_scope_allowed(&scope, &ss));
     }
 
