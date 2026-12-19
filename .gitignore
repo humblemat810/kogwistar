@@ -99,6 +99,7 @@ auth.sqlite
 /target-*
 /target-api-loopback/
 /rust/collected_tests.json
+/rust/crates/kogwistar-api/.kogwistar/
 *.pyd
 *.pyd.*
 *.pdb
