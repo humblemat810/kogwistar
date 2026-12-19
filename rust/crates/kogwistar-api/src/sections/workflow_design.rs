@@ -696,3 +696,85 @@ fn graph_mutation_scope_allowed(scope: &GraphScope, security_scope: &Value) -> b
     }
     true
 }
+
+#[cfg(test)]
+mod graph_mutation_scope_allowed_tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn make_scope(namespace: &str, workspace: Option<&str>, graph_space: Option<&str>) -> GraphScope {
+        GraphScope {
+            namespace: namespace.to_owned(),
+            workspace_id: workspace.map(|s| s.to_owned()),
+            graph_space: graph_space.map(|s| s.to_owned()),
+        }
+    }
+
+    fn security_scope(workspace: Option<&str>, graph_space: Option<&str>) -> Value {
+        json!({
+            "storage_namespace": "tenant-a",
+            "workspace": workspace,
+            "graph_space": graph_space,
+        })
+    }
+
+    #[test]
+    fn all_fields_match_returns_true() {
+        let scope = make_scope("tenant-a", Some("ws-1"), Some("gs-1"));
+        let ss = security_scope(Some("ws-1"), Some("gs-1"));
+        assert!(graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn namespace_mismatch_returns_false() {
+        let scope = make_scope("tenant-b", Some("ws-1"), Some("gs-1"));
+        let ss = security_scope(Some("ws-1"), Some("gs-1"));
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn workspace_missing_in_security_scope_denied_when_scope_has_workspace() {
+        // Regression guard: previously missing workspace was wildcard bypass
+        let scope = make_scope("tenant-a", Some("ws-1"), None);
+        let ss = security_scope(None, None);
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn workspace_empty_string_denied_when_scope_has_workspace() {
+        // Regression guard: previously empty workspace was wildcard bypass
+        let scope = make_scope("tenant-a", Some("ws-1"), None);
+        let ss = security_scope(Some(""), None);
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn graph_space_missing_in_security_scope_denied_when_scope_has_graph_space() {
+        // Regression guard: previously missing graph_space was wildcard bypass
+        let scope = make_scope("tenant-a", None, Some("gs-1"));
+        let ss = security_scope(Some("ws-1"), None);
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn graph_space_empty_string_denied_when_scope_has_graph_space() {
+        // Regression guard: previously empty graph_space was wildcard bypass
+        let scope = make_scope("tenant-a", None, Some("gs-1"));
+        let ss = security_scope(Some("ws-1"), Some(""));
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn both_missing_when_scope_has_both_denied() {
+        let scope = make_scope("tenant-a", Some("ws-1"), Some("gs-1"));
+        let ss = security_scope(None, None);
+        assert!(!graph_mutation_scope_allowed(&scope, &ss));
+    }
+
+    #[test]
+    fn missing_scope_fields_match_missing_security_fields() {
+        let scope = make_scope("tenant-a", None, None);
+        let ss = security_scope(None, None);
+        assert!(graph_mutation_scope_allowed(&scope, &ss));
+    }
+}
