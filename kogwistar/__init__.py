@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from kogwistar.provenance import EvidencePackDigest, evidence_pack_digest_hash
 
-__version__ = "0.8.6"
+__version__ = "0.8.8"
 
 if TYPE_CHECKING:
     from kogwistar import shortids
