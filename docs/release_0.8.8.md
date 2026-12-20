@@ -1,9 +1,10 @@
-﻿# Kogwistar 0.8.7
+﻿# Kogwistar 0.8.8
 
 ## Directed endpoint incidence read
 
 - Add GraphQuery.endpoint_incidence(edge_id, endpoint_type, role, doc_id) returning directed endpoint IDs for an edge.
-- Direction is encoded by ole (src/	gt); hyperedge attachment is encoded by endpoint_type (
+- Direction is encoded by 
+ole (src/	gt); hyperedge attachment is encoded by endpoint_type (
 ode/edge).
 - Used by Gremlin out/in/outE/inE/oth/othE and GraphQL incidence facades.
 - Preserves ACL, provenance, lifecycle, and vector-search invariants.
