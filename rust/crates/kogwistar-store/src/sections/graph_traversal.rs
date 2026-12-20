@@ -350,7 +350,7 @@ pub fn graph_endpoint_incidence_from_records(
         .get("doc_id")
         .and_then(Value::as_str)
         .or_else(|| document.get("doc_id").and_then(Value::as_str));
-    if doc_id.is_some_and(|expected| edge_doc_id.as_deref() != Some(expected)) {
+    if doc_id.is_some_and(|expected| edge_doc_id != Some(expected)) {
         return Vec::new();
     }
 
