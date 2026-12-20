@@ -6,7 +6,7 @@ import inspect
 import json
 from collections import deque
 from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, TypeAlias, Literal, cast
 
 from .engine_core.async_compat import run_awaitable_blocking
 from .engine_core.models import Edge, Node
