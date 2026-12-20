@@ -219,3 +219,39 @@ def test_graph_query_async_endpoint_merge_preserves_cross_kind_same_id() -> None
         "nodes": set(fixture["expected"]["node_ids"]),
         "edges": set(fixture["expected"]["edge_ids"]),
     }
+
+def test_graph_query_endpoint_incidence_matches_fixture() -> None:
+	"""Test endpoint_incidence() against graph-directed-incidence-v1.json fixture."""
+	fixture = json.loads(
+		(ROOT / "contracts/golden/graph-directed-incidence-v1.json").read_text(
+			encoding="utf-8")
+		)
+	assert fixture["schema_version"] == 1
+	edge = fixture["edge"]
+	class Read:
+		def get_edge_endpoints(self, **_kwargs: object) -> dict[str, list[str]]: 
+			return {"documents": [json.dumps(fixture["expected_endpoint_rows"][0])]}
+		def get_nodes(self, **_kwargs: object) -> list[object]:
+			return []
+		def get_edges(
+			self, ids: list[str] | None = None, **_kwargs: object
+			) -> list[object]:
+				return [SimpleNamespace(id=edge_id) for edge_id in ids or []]
+	query = GraphQuery(
+		cast(
+			GraphKnowledgeEngine,
+			SimpleNamespace(
+				read=Read(), persistence_mode="two_stage", backend=object()
+			),
+		),
+	)
+	rows = []
+	for ep in fixture["expected_endpoint_rows"]:
+		rows.append(dict(ep))
+	query._stage1_endpoint_rows = lambda **_kwargs: rows  # type: ignore[method-assign]
+	src = query.endpoint_incidence(edge["id"], endpoint_type="node", role="src")
+	assert set(src) == {"src-node-1", "src-node-2"}
+	tgt = query.endpoint_incidence(edge["id"], endpoint_type="node", role="tgt")
+	assert set(tgt) == {"tgt-node-1"}
+	all_ep = query.endpoint_incidence(edge["id"], endpoint_type="node")
+	assert set(all_ep) == {"src-node-1", "src-node-2", "tgt-node-1"}

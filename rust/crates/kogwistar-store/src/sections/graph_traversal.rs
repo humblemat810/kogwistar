@@ -310,7 +310,7 @@ pub fn graph_neighbors_from_records_with_jump(
 /// ("node"/"edge"). Only endpoints that exist in the supplied records and are
 /// not tombstoned are returned. Results are deduplicated and sorted.
 ///
-/// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store/src/sections/graph_traversal.rs#graph_endpoint_incidence_from_records; python=kogwistar/graph_query.py#GraphQuery.endpoint_incidence; fixture=contracts/golden/graph-directed-incidence-v1.json
+/// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store/src/sections/graph_traversal.rs#graph_endpoint_incidence_from_records; python=kogwistar/graph_query.py#GraphQuery.endpoint_incidence; fixture=contracts/golden/graph-directed-incidence-v1.json; rust_test=rust/crates/kogwistar-store/src/tests/graph_traversal.rs#graph_endpoint_incidence_matches_golden_fixture; python_test=tests/core/test_edge_endpoint_rows.py#test_graph_query_endpoint_incidence_matches_fixture
 pub fn graph_endpoint_incidence_from_records(
     edge_id: &str,
     endpoint_type: Option<&str>,
