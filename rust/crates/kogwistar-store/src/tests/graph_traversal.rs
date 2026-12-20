@@ -633,3 +633,141 @@ fn graph_traversal_matches_shared_golden_contract() {
         .collect::<Vec<_>>();
     assert_eq!(matching_edges, expected_edges);
 }
+
+#[test]
+fn graph_endpoint_incidence_src_node_endpoints() {
+    let edges = vec![edge_record(
+        "test-edge-1",
+        json!({
+            "source_ids": ["src-node-1", "src-node-2"],
+            "target_ids": ["tgt-node-1"],
+            "source_edge_ids": [],
+            "target_edge_ids": [],
+        }),
+    )];
+    let nodes = vec![
+        node_record("src-node-1"),
+        node_record("src-node-2"),
+        node_record("tgt-node-1"),
+    ];
+    let src = graph_endpoint_incidence_from_records(
+        "test-edge-1",
+        Some("node"),
+        Some("src"),
+        &nodes,
+        &edges,
+        None,
+    );
+    assert_eq!(
+        src,
+        vec!["src-node-1".to_owned(), "src-node-2".to_owned()]
+    );
+    let tgt = graph_endpoint_incidence_from_records(
+        "test-edge-1",
+        Some("node"),
+        Some("tgt"),
+        &nodes,
+        &edges,
+        None,
+    );
+    assert_eq!(tgt, vec!["tgt-node-1".to_owned()]);
+}
+
+#[test]
+fn graph_endpoint_incidence_edge_endpoints_empty_when_no_hyperedges() {
+    let edges = vec![edge_record(
+        "test-edge-1",
+        json!({
+            "source_ids": ["src-node-1"],
+            "target_ids": ["tgt-node-1"],
+            "source_edge_ids": [],
+            "target_edge_ids": [],
+        }),
+    )];
+    let nodes = vec![node_record("src-node-1"), node_record("tgt-node-1")];
+    let out_e = graph_endpoint_incidence_from_records("test-edge-1", Some("edge"), Some("src"), &nodes, &edges, None);
+    assert!(out_e.is_empty());
+    let in_e = graph_endpoint_incidence_from_records("test-edge-1", Some("edge"), Some("tgt"), &nodes, &edges, None);
+    assert!(in_e.is_empty());
+}
+
+#[test]
+fn graph_endpoint_incidence_all_endpoints_deduped_and_sorted() {
+    let edges = vec![edge_record(
+        "test-edge-1",
+        json!({
+            "source_ids": ["src-node-1", "src-node-2"],
+            "target_ids": ["tgt-node-1"],
+            "source_edge_ids": [],
+            "target_edge_ids": [],
+        }),
+    )];
+    let nodes = vec![node_record("src-node-1"), node_record("src-node-2"), node_record("tgt-node-1")];
+    let all = graph_endpoint_incidence_from_records("test-edge-1", None, None, &nodes, &edges, None);
+    assert_eq!(all, vec!["src-node-1".to_owned(), "src-node-2".to_owned(), "tgt-node-1".to_owned()]);
+}
+
+#[test]
+fn graph_endpoint_incidence_doc_id_filter_matches_edge_document() {
+    let edges = vec![edge_record(
+        "test-edge-1",
+        json!({"source_ids": ["src-node-1"], "target_ids": ["tgt-node-1"], "source_edge_ids": [], "target_edge_ids": []}),
+    )];
+    let nodes = vec![node_record("src-node-1"), node_record("tgt-node-1")];
+    let matched = graph_endpoint_incidence_from_records("test-edge-1", Some("node"), Some("src"), &nodes, &edges, Some("doc-directed-test"));
+    assert!(matched.is_empty());
+    let mut meta = Map::new();
+    meta.insert("doc_id".to_owned(), Value::String("doc-directed-test".to_owned()));
+    let edges_meta = vec![GraphRecord { id: "test-edge-1".to_owned(), document: Some(json!({"source_ids": ["src-node-1"], "target_ids": ["tgt-node-1"], "source_edge_ids": [], "target_edge_ids": []}).to_string()), metadata: meta, embedding: None }];
+    let matched = graph_endpoint_incidence_from_records("test-edge-1", Some("node"), Some("src"), &nodes, &edges_meta, Some("doc-directed-test"));
+    assert_eq!(matched, vec!["src-node-1".to_owned()]);
+}
+
+#[test]
+fn graph_endpoint_incidence_missing_edge_returns_empty() {
+    let edges = vec![edge_record("other-edge", json!({"source_ids": [], "target_ids": [], "source_edge_ids": [], "target_edge_ids": []}))];
+    let nodes = vec![node_record("src-node-1")];
+    let result = graph_endpoint_incidence_from_records("test-edge-1", Some("node"), Some("src"), &nodes, &edges, None);
+    assert!(result.is_empty());
+}
+
+#[test]
+fn graph_endpoint_incidence_tombstoned_edge_returns_empty() {
+    let mut tombstoned = edge_record("test-edge-1", json!({"source_ids": ["src-node-1"], "target_ids": ["tgt-node-1"], "source_edge_ids": [], "target_edge_ids": []}));
+    tombstoned.metadata.insert("lifecycle_status".to_owned(), Value::String("tombstoned".to_owned()));
+    let edges = vec![tombstoned];
+    let nodes = vec![node_record("src-node-1"), node_record("tgt-node-1")];
+    let result = graph_endpoint_incidence_from_records("test-edge-1", Some("node"), Some("src"), &nodes, &edges, None);
+    assert!(result.is_empty());
+}
+
+#[test]
+fn graph_endpoint_incidence_filters_invisible_endpoints() {
+    let edges = vec![edge_record("test-edge-1", json!({"source_ids": ["src-node-1", "ghost-node"], "target_ids": ["tgt-node-1"], "source_edge_ids": [], "target_edge_ids": []}))];
+    let nodes = vec![node_record("src-node-1"), node_record("tgt-node-1")];
+    let result = graph_endpoint_incidence_from_records("test-edge-1", Some("node"), Some("src"), &nodes, &edges, None);
+    assert_eq!(result, vec!["src-node-1".to_owned()]);
+}
+
+#[test]
+fn graph_endpoint_incidence_matches_golden_fixture() {
+    let fixture: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../contracts/golden/graph-directed-incidence-v1.json"))).expect("directed incidence fixture is valid JSON");
+    assert_eq!(fixture["schema_version"], 1);
+    let edge = &fixture["edge"];
+    let edge_id = edge["id"].as_str().expect("edge id");
+    let nodes: Vec<GraphRecord> = fixture["nodes"].as_object().expect("fixture nodes object").values().map(|value| { let mut record = node_record(value["id"].as_str().expect("node id")); record.document = Some(value.to_string()); record }).collect();
+    let edges: Vec<GraphRecord> = vec![edge_record(edge_id, edge.clone())];
+    let src_nodes = graph_endpoint_incidence_from_records(edge_id, Some("node"), Some("src"), &nodes, &edges, None);
+    assert_eq!(src_nodes, vec!["src-node-1".to_owned(), "src-node-2".to_owned()]);
+    let tgt_nodes = graph_endpoint_incidence_from_records(edge_id, Some("node"), Some("tgt"), &nodes, &edges, None);
+    assert_eq!(tgt_nodes, vec!["tgt-node-1".to_owned()]);
+    let src_edges = graph_endpoint_incidence_from_records(edge_id, Some("edge"), Some("src"), &nodes, &edges, None);
+    assert!(src_edges.is_empty());
+    let tgt_edges = graph_endpoint_incidence_from_records(edge_id, Some("edge"), Some("tgt"), &nodes, &edges, None);
+    assert!(tgt_edges.is_empty());
+    let doc_filtered = graph_endpoint_incidence_from_records(edge_id, Some("node"), Some("src"), &nodes, &edges, Some("doc-directed-test"));
+    assert_eq!(doc_filtered, vec!["src-node-1".to_owned(), "src-node-2".to_owned()]);
+}
+
+
+

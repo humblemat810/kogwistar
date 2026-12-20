@@ -303,6 +303,109 @@ pub fn graph_neighbors_from_records_with_jump(
 
     result
 }
+/// Return directed endpoint IDs for an edge, filtered by endpoint type and role.
+///
+/// Mirrors Python `GraphQuery.endpoint_incidence()`: direction is encoded by
+/// `role` ("src"/"tgt") and hyperedge attachment is encoded by `endpoint_type`
+/// ("node"/"edge"). Only endpoints that exist in the supplied records and are
+/// not tombstoned are returned. Results are deduplicated and sorted.
+///
+/// PYTHON_PARITY_V1: rust=rust/crates/kogwistar-store/src/sections/graph_traversal.rs#graph_endpoint_incidence_from_records; python=kogwistar/graph_query.py#GraphQuery.endpoint_incidence; fixture=contracts/golden/graph-directed-incidence-v1.json; rust_test=rust/crates/kogwistar-store/src/tests/graph_traversal.rs#graph_endpoint_incidence_matches_golden_fixture; python_test=tests/core/test_edge_endpoint_rows.py#test_graph_query_endpoint_incidence_matches_fixture
+pub fn graph_endpoint_incidence_from_records(
+    edge_id: &str,
+    endpoint_type: Option<&str>,
+    role: Option<&str>,
+    nodes: &[GraphRecord],
+    edges: &[GraphRecord],
+    doc_id: Option<&str>,
+) -> Vec<String> {
+    let visible_node_ids: BTreeSet<&str> = nodes
+        .iter()
+        .filter(|node| !is_tombstoned(&node.metadata))
+        .map(|node| node.id.as_str())
+        .collect();
+    let visible_edge_ids: BTreeSet<&str> = edges
+        .iter()
+        .filter(|edge| !is_tombstoned(&edge.metadata))
+        .map(|edge| edge.id.as_str())
+        .collect();
+
+    let Some(edge) = edges.iter().find(|edge| edge.id == edge_id) else {
+        return Vec::new();
+    };
+    if is_tombstoned(&edge.metadata) {
+        return Vec::new();
+    }
+
+    let document = edge
+        .document
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<Value>(value).ok());
+    let Some(document) = document else {
+        return Vec::new();
+    };
+
+    let edge_doc_id = edge
+        .metadata
+        .get("doc_id")
+        .and_then(Value::as_str)
+        .or_else(|| document.get("doc_id").and_then(Value::as_str));
+    if doc_id.is_some_and(|expected| edge_doc_id != Some(expected)) {
+        return Vec::new();
+    }
+
+    let ids = |field: &str| {
+        document
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+    };
+    let source_nodes: Vec<&str> = ids("source_ids").collect();
+    let target_nodes: Vec<&str> = ids("target_ids").collect();
+    let source_edges: Vec<&str> = ids("source_edge_ids").collect();
+    let target_edges: Vec<&str> = ids("target_edge_ids").collect();
+
+    let want_node = endpoint_type.is_none_or(|et| et == "node");
+    let want_edge = endpoint_type.is_none_or(|et| et == "edge");
+    let want_src = role.is_none_or(|r| r == "src");
+    let want_tgt = role.is_none_or(|r| r == "tgt");
+
+    let mut result = BTreeSet::new();
+    if want_node && want_src {
+        for id in &source_nodes {
+            if visible_node_ids.contains(id) {
+                result.insert((*id).to_owned());
+            }
+        }
+    }
+    if want_node && want_tgt {
+        for id in &target_nodes {
+            if visible_node_ids.contains(id) {
+                result.insert((*id).to_owned());
+            }
+        }
+    }
+    if want_edge && want_src {
+        for id in &source_edges {
+            if visible_edge_ids.contains(id) {
+                result.insert((*id).to_owned());
+            }
+        }
+    }
+    if want_edge && want_tgt {
+        for id in &target_edges {
+            if visible_edge_ids.contains(id) {
+                result.insert((*id).to_owned());
+            }
+        }
+    }
+
+    result.into_iter().collect()
+}
+
+
 
 /// Find visible edge IDs using the same exact relation/document and
 /// case-insensitive endpoint-label semantics as Python `GraphQuery.find_edges`.
