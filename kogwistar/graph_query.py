@@ -904,3 +904,31 @@ class GraphQuery:
         ]
         res = {"seeds": seed_docs, "layers": out_layers}
         return res
+    # ---- directed incidence ----
+    def endpoint_incidence(
+        self,
+        edge_id: str,
+        *,
+        endpoint_type: Literal["node", "edge"] | None = None,
+        role: Literal["src", "tgt"] | None = None,
+        doc_id: str | None = None,
+    ) -> list[str]:
+        """Return endpoint IDs for an edge filtered by endpoint_type and/or role.
+
+        This is the public directional read primitive required by Gremlin
+        out()/in()/outE()/inE() and GraphQL incidence fields. Direction is
+        encoded by role; hyperedge attachment is encoded by endpoint_type.
+        """
+        clauses: list[dict[str, object]] = [{"edge_id": edge_id}]
+        if endpoint_type is not None:
+            clauses.append({"endpoint_type": endpoint_type})
+        if role is not None:
+            clauses.append({"role": role})
+        if doc_id is not None:
+            clauses.append({"doc_id": doc_id})
+        where: dict[str, object] = (
+            clauses[0] if len(clauses) == 1 else {"$and": clauses}
+        )
+        rows = self._endpoint_rows(where)
+        return [str(row["endpoint_id"]) for row in rows]
+
