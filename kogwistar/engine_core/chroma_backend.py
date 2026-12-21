@@ -1,6 +1,9 @@
 import hashlib
 import json
+import subprocess
+import sys
 import uuid
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
@@ -26,6 +29,81 @@ _VECTOR_COLLECTION_NAMES = (
 )
 _CHROMA_JSON_METADATA_PREFIX = "__kogwistar_json_v1__:"
 _CHROMA_MUTATION_METHODS = frozenset({"add", "upsert", "update", "delete"})
+
+_CHROMA_COUNT_PROBE_CODE = r'''
+import json
+import sys
+
+
+def _main() -> None:
+    payload = json.loads(sys.argv[1])
+    from chromadb import Client
+    from chromadb.config import Settings
+
+    client = Client(
+        Settings(
+            is_persistent=True,
+            persist_directory=payload["path"],
+            anonymized_telemetry=False,
+        )
+    )
+    collection = client.get_collection(name=payload["name"])
+    print(json.dumps({"status": "ok", "count": int(collection.count())}))
+
+
+if __name__ == "__main__":
+    try:
+        _main()
+    except Exception as exc:
+        print(json.dumps({"status": "error", "message": str(exc)}))
+        raise SystemExit(2)
+'''
+
+
+def _isolated_chroma_count(
+    persist_directory: str | None,
+    name: str,
+) -> tuple[int | None, str | None]:
+    """Count one collection in a disposable process to survive native aborts."""
+
+    if persist_directory is None:
+        return None, "non-persistent storage cannot use an isolated count probe"
+
+    payload = json.dumps(
+        {"path": persist_directory, "name": name},
+        separators=(",", ":"),
+    )
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-c", _CHROMA_COUNT_PROBE_CODE, payload],
+            capture_output=True,
+            text=True,
+            timeout=30.0,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return None, f"chroma count probe timed out: {exc}"
+    except OSError as exc:
+        return None, f"chroma count probe could not start: {exc}"
+
+    if completed.returncode != 0:
+        message = (completed.stderr or completed.stdout).strip()
+        return None, (
+            f"chroma count probe exited with code {completed.returncode}: {message}"
+        )
+
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+        if not isinstance(result, dict):
+            return None, "invalid chroma count probe output: result is not an object"
+        if result.get("status") == "ok":
+            return int(result["count"]), None
+        if result.get("status") == "missing":
+            return 0, None
+    except (IndexError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        return None, f"invalid chroma count probe output: {exc}"
+
+    return None, f"chroma count probe failed: {result.get('message', 'unknown error')}"
 
 
 class ChromaCollection(Protocol):
@@ -113,21 +191,42 @@ class ChromaStorageInspector:
         }
         counts: list[str] = []
         total = 0
+        unavailable: list[str] = []
         for name in _VECTOR_COLLECTION_NAMES:
-            count = (
-                int(self._client.get_collection(name=name).count())
-                if name in existing
-                else 0
-            )
-            total += count
+            if name not in existing:
+                counts.append(f"{name}=0")
+                continue
+            if self._persist_directory is None:
+                count = int(self._client.get_collection(name=name).count())
+                total += count
+                counts.append(f"{name}={count}")
+                continue
+            count, error = _isolated_chroma_count(self._persist_directory, name)
+            if error is not None:
+                unavailable.append(name)
+                counts.append(f"{name}=unavailable")
+                continue
+            total += int(count or 0)
             counts.append(f"{name}={count}")
-        return EmbeddingStorageState(
+        state = EmbeddingStorageState(
             backend_kind="chroma",
             storage_scope=self.embedding_storage_scope(),
             persistent=self._persist_directory is not None,
-            vector_count=total,
+            vector_count=None if unavailable else total,
             details=tuple(counts),
+            unavailable_collections=tuple(unavailable),
         )
+        if state.degraded:
+            warnings.warn(
+                "Chroma embedding storage is degraded; unavailable collections: "
+                + ", ".join(unavailable)
+                + ". The total vector count is unknown. Inspect or rebuild the "
+                "affected namespace from canonical state before relying on "
+                "vector search.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return state
 
 
 def _chroma_safe_kwargs(kwargs: dict[str, object]) -> dict[str, object]:
@@ -323,17 +422,39 @@ class ChromaBackend:
         )
         counts: list[str] = []
         total = 0
+        unavailable: list[str] = []
         for key in vector_keys:
-            count = int(self._c(key).count())
-            total += count
+            if self._persist_directory is None:
+                count = int(self._c(key).count())
+                total += count
+                counts.append(f"{key}={count}")
+                continue
+            count, error = _isolated_chroma_count(self._persist_directory, key)
+            if error is not None:
+                unavailable.append(key)
+                counts.append(f"{key}=unavailable")
+                continue
+            total += int(count or 0)
             counts.append(f"{key}={count}")
-        return EmbeddingStorageState(
+        state = EmbeddingStorageState(
             backend_kind="chroma",
             storage_scope=self.embedding_storage_scope(),
             persistent=self._persist_directory is not None,
-            vector_count=total,
+            vector_count=None if unavailable else total,
             details=tuple(counts),
+            unavailable_collections=tuple(unavailable),
         )
+        if state.degraded:
+            warnings.warn(
+                "Chroma embedding storage is degraded; unavailable collections: "
+                + ", ".join(unavailable)
+                + ". The total vector count is unknown. Inspect or rebuild the "
+                "affected namespace from canonical state before relying on "
+                "vector search.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return state
 
     def _c(self, key: str) -> ChromaCollection:
         try:

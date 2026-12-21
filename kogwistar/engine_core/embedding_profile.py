@@ -210,12 +210,19 @@ class EmbeddingStorageState:
     backend_kind: str
     storage_scope: str
     persistent: bool
-    vector_count: int
+    vector_count: int | None
     details: tuple[str, ...] = ()
+    unavailable_collections: tuple[str, ...] = ()
 
     @property
     def has_vectors(self) -> bool:
-        return self.vector_count > 0
+        # A failed count must fail closed: it is unsafe to prove that the store
+        # is empty or safe for legacy-profile adoption.
+        return self.vector_count is None or self.vector_count > 0
+
+    @property
+    def degraded(self) -> bool:
+        return bool(self.unavailable_collections)
 
 
 class EmbeddingProfileError(RuntimeError):
@@ -251,10 +258,13 @@ class LegacyEmbeddingProfileError(EmbeddingProfileError):
     def __init__(self, *, state: EmbeddingStorageState, configured: EmbeddingProfile) -> None:
         self.state = state
         self.configured = configured
+        vector_count = (
+            state.vector_count if state.vector_count is not None else "unknown"
+        )
         super().__init__(
             "embedding profile is unbound for a non-empty persistent "
             f"{state.backend_kind} store ({state.storage_scope}); found "
-            f"{state.vector_count} vectors but cannot prove they use "
+            f"{vector_count} vectors but cannot prove they use "
             f"{configured.provider}/{configured.model}/{configured.dimension}D. "
             "Run the operator legacy-profile adoption command only after verifying the "
             "old configuration, or archive/replay into an isolated store."
@@ -371,6 +381,8 @@ class EmbeddingProfileRegistry:
                 "persistent": state.persistent,
                 "vector_count": state.vector_count,
                 "details": list(state.details),
+                "unavailable_collections": list(state.unavailable_collections),
+                "degraded": state.degraded,
             },
             "registered": None,
             "configured": configured.as_dict() if configured else None,
