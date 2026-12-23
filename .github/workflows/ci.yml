@@ -1052,77 +1052,7 @@ jobs:
           python -m pip install -c constraints-pypy-3.12.txt \
             'pytest>=8' pytest-asyncio pytest-dotenv pytest-xdist sqlalchemy
 
-      - name: Build patched pydantic-core wheel
-        id: pydantic_build
-        # pydantic-core is an application dependency, not a Kogwistar
-        # production override. PyPy 3.12 beta is not ABI-compatible with all
-        # legacy PyO3 0.26 PyPy symbol mappings. Rebuild only this experimental
-        # CI lane with the currently validated long-object mapping disabled.
-        # Keep the lane diagnostic: a pydantic-core source-build failure must
-        # not hide the later dependency and native-extension diagnostics.
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/pydantic-core-rebuild.log"
-          exec > >(tee "$log") 2>&1
-          version="$(python scripts/pypy_pydantic_core_smoke.py --metadata-version)"
-          test "$version" = "2.41.5"
-          source_root="$RUNNER_TEMP/pydantic-core"
-          download_root="$RUNNER_TEMP/pydantic-core-download"
-          pyo3_root="$RUNNER_TEMP/pyo3-ffi-0.26.0"
-          wheelhouse="$RUNNER_TEMP/pydantic-core-wheelhouse"
-          rm -rf "$source_root" "$download_root" "$pyo3_root" "$wheelhouse"
-          mkdir -p "$download_root" "$wheelhouse"
-          python -m pip download --no-deps --no-binary=pydantic-core \
-            "pydantic-core==$version" --dest "$download_root"
-          archive="$(find "$download_root" -maxdepth 1 -name 'pydantic_core-*.tar.gz' -print -quit)"
-          test -n "$archive"
-          mkdir -p "$source_root"
-          tar --extract --gzip --strip-components=1 --file "$archive" \
-            --directory "$source_root"
-
-          grep -Fq 'pyo3 = { version = "0.26"' "$source_root/Cargo.toml"
-          pyo3_archive="$RUNNER_TEMP/pyo3-ffi-0.26.0.crate"
-          curl --fail --show-error --location --retry 3 \
-            'https://crates.io/api/v1/crates/pyo3-ffi/0.26.0/download' \
-            --output "$pyo3_archive"
-          mkdir -p "$pyo3_root"
-          tar --extract --gzip --strip-components=1 --file "$pyo3_archive" \
-            --directory "$pyo3_root"
-          PYO3_ROOT="$pyo3_root" python - <<'PY'
-          import os
-          from pathlib import Path
-
-          root = Path(os.environ["PYO3_ROOT"]) / "src"
-          old = "#[cfg_attr(PyPy, link_name = \""
-          new = "#[cfg_attr(all(PyPy, not(Py_3_12)), link_name = \""
-          patched = 0
-          for path in root.rglob("*.rs"):
-              text = path.read_text(encoding="utf-8")
-              count = text.count(old)
-              if count:
-                  path.write_text(text.replace(old, new), encoding="utf-8")
-                  patched += count
-          assert patched >= 100, f"unexpected PyO3 PyPy binding count: {patched}"
-          print(f"patched {patched} legacy PyPy link mappings")
-          PY
-          cat >> "$source_root/Cargo.toml" <<EOF
-
-          [patch.crates-io]
-          pyo3-ffi = { path = "$pyo3_root" }
-          EOF
-          cargo update --manifest-path "$source_root/Cargo.toml" --package pyo3-ffi
-          cargo tree --manifest-path "$source_root/Cargo.toml" --package pyo3-ffi
-          python -m maturin build \
-            --manifest-path "$source_root/Cargo.toml" \
-            --release \
-            --interpreter "$(command -v python)" \
-            --out "$wheelhouse"
-          python -m pip install --no-deps --force-reinstall \
-            "$wheelhouse"/pydantic_core-*.whl
-          echo "Built pydantic-core wheel; import validation runs in a separate step."
-
-      - name: Audit built pydantic-core Python ABI
+      - name: Audit installed pydantic-core Python ABI
         id: pydantic_binary_abi
         if: always()
         continue-on-error: true
@@ -1161,7 +1091,7 @@ jobs:
           fi
           exit "$status"
 
-      - name: Dlopen built pydantic-core extension
+      - name: Dlopen installed pydantic-core extension
         id: pydantic_dlopen
         if: always()
         continue-on-error: true
@@ -1182,35 +1112,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-      - name: Supplementary PyO3 source symbol audit
-        if: always()
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          report="$RUNNER_TEMP/pypy-ffi-source-audit.json"
-          python scripts/pypy_ffi_symbol_audit.py \
-            --pyo3-root "$RUNNER_TEMP/pyo3-ffi-0.26.0" \
-            --pypy-root "$RUNNER_TEMP/pypy" \
-            --source-only \
-            --json | tee "$report"
-          {
-            echo "## Supplementary PyO3 source audit"
-            echo
-            echo '```json'
-            cat "$report"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Import patched pydantic-core wheel
+      - name: Verify installed pydantic-core wheel
         id: pydantic_import
         if: steps.pydantic_binary_abi.outcome == 'success' && steps.pydantic_dlopen.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
           report="$RUNNER_TEMP/pydantic-core-import.txt"
-          version="$(python scripts/pypy_pydantic_core_smoke.py --metadata-version)"
           python scripts/pypy_pydantic_core_smoke.py \
-            --verify --expected-version "$version" 2>&1 | tee "$report"
+            --verify --expected-version 2.50.5 2>&1 | tee "$report"
           status=${PIPESTATUS[0]}
           {
             echo "## PyPy pydantic-core import diagnostic"
@@ -1224,21 +1134,6 @@ jobs:
             echo "::error title=PyPy pydantic-core import::${detail}"
           fi
           exit "$status"
-
-      - name: Summarize pydantic-core rebuild
-        if: always()
-        working-directory: ${{ runner.temp }}
-        run: |
-          log="$RUNNER_TEMP/pydantic-core-rebuild.log"
-          if [ -f "$log" ]; then
-            {
-              echo "## PyPy pydantic-core rebuild diagnostic"
-              echo
-              echo '```text'
-              tail -n 120 "$log"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Diagnose PyPy application dependency imports
         id: pypy_dependency_verify
@@ -1271,34 +1166,7 @@ jobs:
           fi
           exit "$status"
 
-      - name: Apply PyO3 compatibility override for PyPy beta
-        # This changes only the ephemeral CI checkout. Production and normal
-        # CPython builds retain the security-fixed PyO3 0.29 dependency.
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          replacements = {
-              Path("rust/Cargo.toml"): (
-                  'pyo3 = { version = "0.29.0", features = ["extension-module", "abi3-py312", "generate-import-lib"] }',
-                  'pyo3 = { version = "0.28.3", features = ["extension-module"] }',
-              ),
-              Path("rust/crates/kogwistar-store-graph/Cargo.toml"): (
-                  "pyo3 = { version = '0.29', features = ['abi3', 'auto-initialize'] }",
-                  "pyo3 = { version = '0.28.3', features = ['abi3', 'auto-initialize'] }",
-              ),
-          }
-          for path, (old, new) in replacements.items():
-              text = path.read_text(encoding="utf-8")
-              assert text.count(old) == 1, f"unexpected PyO3 dependency layout: {path}"
-              path.write_text(text.replace(old, new), encoding="utf-8")
-          PY
-          cargo update --manifest-path rust/Cargo.toml --package pyo3 --precise 0.28.3
-          cargo tree --manifest-path rust/Cargo.toml --package pyo3
-
       - name: Build and install the native package on PyPy
-        # This beta-only constraint avoids the current rpds-py/PyO3 PyPy
-        # 3.12 source-build incompatibility without changing production deps.
         run: |
           set -euo pipefail
           wheelhouse="$RUNNER_TEMP/pypy-wheelhouse"
@@ -1514,7 +1382,6 @@ jobs:
             ${{ runner.temp }}/pydantic-core-dlopen.txt
             ${{ runner.temp }}/kogwistar-native-abi-audit.json
             ${{ runner.temp }}/kogwistar-native-dlopen.txt
-            ${{ runner.temp }}/pypy-ffi-source-audit.json
             ${{ runner.temp }}/pydantic-core-import.txt
             ${{ runner.temp }}/pypy-dependency-verification.txt
             ${{ runner.temp }}/pypy-native-tests.txt
