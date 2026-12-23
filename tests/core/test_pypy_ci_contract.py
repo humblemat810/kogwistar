@@ -113,10 +113,20 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert workflow.index("Audit built Kogwistar Python ABI") < workflow.index(
         "Directly probe PyPy native extension import"
     )
-    assert workflow.count("working-directory: ${{ runner.temp }}") >= 4
+    assert workflow.count("working-directory: ${{ runner.temp }}") >= 3
     assert '"$GITHUB_WORKSPACE/tests"' in workflow
     assert "Run provider-free PyPy CI tests with Python authorities" in workflow
     assert 'KOGWISTAR_IMPL_MODE: "python"' in workflow
+    assert "id: native_build" in workflow
+    assert "Stage native extension into source tree for CI tests" in workflow
+    staging_step = _workflow_step(workflow, "Stage native extension into source tree for CI tests")
+    assert "scripts/pypy_stage_wheel_extension.py" in staging_step
+    assert "--wheelhouse" in staging_step
+    assert "--package-dir" in staging_step
+    native_tests_step = _workflow_step(workflow, "Run provider-free PyPy CI tests with native extension")
+    assert "working-directory: ${{ runner.temp }}" not in native_tests_step
+    authorities_step = _workflow_step(workflow, "Run provider-free PyPy CI tests with Python authorities")
+    assert "working-directory: ${{ runner.temp }}" not in authorities_step
     assert "Keep native PyPy gate visible" in workflow
     assert 'not slow and not manual and not llm_real and not requires_ollama' in workflow
     assert '("numpy", "chromadb")' in workflow
@@ -126,6 +136,76 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert "::error title=PyPy native verification::" in workflow
     assert "::error title=PyPy application dependencies::" in workflow
     assert "::error title=PyPy Python-authority tests::" in workflow
+
+
+def _workflow_step(workflow: str, name: str) -> str:
+    start = workflow.index(f"- name: {name}")
+    following = workflow.find("- name: ", start + 1)
+    return workflow[start:] if following == -1 else workflow[start:following]
+
+
+def test_pypy_wheel_staging_script_extracts_native_extension(tmp_path) -> None:
+    import subprocess
+    import sys
+    import zipfile
+
+    script = ROOT / "scripts" / "pypy_stage_wheel_extension.py"
+    wheelhouse = tmp_path / "wheelhouse"
+    wheelhouse.mkdir()
+    wheel = wheelhouse / "kogwistar-0.8.9-cp312-cp312-linux_x86_64.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("kogwistar/__init__.py", "")
+        archive.writestr("kogwistar/_rust.abi3.so", b"native-extension")
+        archive.writestr("kogwistar-0.8.9.dist-info/METADATA", "Metadata-Version: 2.1")
+    package_dir = tmp_path / "source" / "kogwistar"
+    package_dir.mkdir(parents=True)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--wheelhouse",
+            str(wheelhouse),
+            "--package-dir",
+            str(package_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    staged = package_dir / "_rust.abi3.so"
+    assert staged.read_bytes() == b"native-extension"
+    assert not (package_dir / "__init__.py").exists()
+
+
+def test_pypy_wheel_staging_script_rejects_missing_wheel(tmp_path) -> None:
+    import subprocess
+    import sys
+
+    script = ROOT / "scripts" / "pypy_stage_wheel_extension.py"
+    assert script.exists(), script
+    wheelhouse = tmp_path / "wheelhouse"
+    wheelhouse.mkdir()
+    package_dir = tmp_path / "source" / "kogwistar"
+    package_dir.mkdir(parents=True)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--wheelhouse",
+            str(wheelhouse),
+            "--package-dir",
+            str(package_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "No such file" not in result.stderr
+    assert not list(package_dir.glob("_rust*"))
 
 
 def test_pypy311_profile_pins_the_supported_mcp_contract() -> None:

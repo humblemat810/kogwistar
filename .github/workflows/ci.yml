@@ -1167,6 +1167,7 @@ jobs:
           exit "$status"
 
       - name: Build and install the native package on PyPy
+        id: native_build
         run: |
           set -euo pipefail
           wheelhouse="$RUNNER_TEMP/pypy-wheelhouse"
@@ -1176,6 +1177,15 @@ jobs:
             --out "$wheelhouse"
           python -m zipfile -l "$wheelhouse"/*.whl | sed -n '1,80p'
           python -m pip install --no-deps --force-reinstall "$wheelhouse"/*.whl
+
+      - name: Stage native extension into source tree for CI tests
+        id: native_stage
+        if: steps.native_build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python scripts/pypy_stage_wheel_extension.py \
+            --wheelhouse "$RUNNER_TEMP/pypy-wheelhouse" \
+            --package-dir "$GITHUB_WORKSPACE/kogwistar"
 
       - name: Audit built Kogwistar Python ABI
         id: native_binary_abi
@@ -1302,7 +1312,6 @@ jobs:
 
       - name: Run provider-free PyPy CI tests with native extension
         if: steps.native_verify.outcome == 'success' && steps.native_binary_abi.outcome == 'success' && steps.native_dlopen.outcome == 'success'
-        working-directory: ${{ runner.temp }}
         env:
           ANONYMIZED_TELEMETRY: "FALSE"
           KOGWISTAR_LOG_LEVEL: "WARNING"
@@ -1330,7 +1339,6 @@ jobs:
 
       - name: Run provider-free PyPy CI tests with Python authorities
         if: steps.native_verify.outcome != 'success' || steps.native_binary_abi.outcome != 'success' || steps.native_dlopen.outcome != 'success'
-        working-directory: ${{ runner.temp }}
         env:
           ANONYMIZED_TELEMETRY: "FALSE"
           KOGWISTAR_IMPL_MODE: "python"
