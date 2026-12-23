@@ -697,6 +697,18 @@ def test_sqlite_native_export_releases_connection_lease_deterministically() -> N
     )
 
 
+def test_sqlite_bridge_releases_native_enter_lease_deterministically() -> None:
+    bridge = (ROOT / "kogwistar" / "_rust_bridge.py").read_text(encoding="utf-8")
+    start = bridge.index("def store_sqlite(")
+    end = bridge.index("def _postgres_dsn_for_rust(", start)
+    function = bridge[start:end]
+
+    assert "context_id, lease = native_enter(" in function
+    assert "finally:" in function
+    assert "lease.release()" in function
+    assert function.index("lease.release()") > function.index("finally:")
+
+
 def test_rust_port_manifest_has_required_authority_and_suite_gates() -> None:
     manifest = _manifest()
 

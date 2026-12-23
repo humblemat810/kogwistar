@@ -337,8 +337,15 @@ def store_sqlite(
         )
         raise error from exc
     finally:
-        if native_exit is not None and context_id is not None:
-            native_exit(os.fspath(path), context_id, kind, bool(reuse_session), True)
+        try:
+            if native_exit is not None and context_id is not None:
+                native_exit(os.fspath(path), context_id, kind, bool(reuse_session), True)
+        finally:
+            # PyPy finalization is not refcount-driven, so the one-shot lease
+            # returned by native_sqlite_enter must be released explicitly;
+            # native_sqlite_exit is a no-op for non-transaction operations.
+            if lease is not None:
+                lease.release()
 
 
 def _postgres_dsn_for_rust(dsn: str | None) -> str:
