@@ -59,24 +59,10 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert "'fastapi>=0.111' 'mcp>=2.2.0,<3' 'httpx>=0.28.1'" in workflow
     assert "'python-jose[cryptography]>=3.3' 'PyJWT>=2.8' 'RapidFuzz>=3.13.0'" in workflow
     assert "'pytest>=8' pytest-asyncio pytest-dotenv pytest-xdist sqlalchemy" in workflow
-    assert "Build patched pydantic-core wheel" in workflow
-    assert "Import patched pydantic-core wheel" in workflow
-    assert "--no-binary=pydantic-core" in workflow
-    assert "pyo3-ffi/0.26.0/download" in workflow
-    assert "not(Py_3_12)" in workflow
-    assert 'old = "#[cfg_attr(PyPy, link_name = \\"' in workflow
-    assert 'root.rglob("*.rs")' in workflow
-    assert "patched >= 100" in workflow
-    assert "pyo3-ffi = { path = \"$pyo3_root\" }" in workflow
-    assert 'cargo update --manifest-path "$source_root/Cargo.toml" --package pyo3-ffi' in workflow
-    assert 'cargo tree --manifest-path "$source_root/Cargo.toml" --package pyo3-ffi' in workflow
-    assert 'python -m maturin build \\' in workflow
-    assert '--manifest-path "$source_root/Cargo.toml"' in workflow
-    assert 'python scripts/pypy_pydantic_core_smoke.py --metadata-version' in workflow
-    assert 'python scripts/pypy_pydantic_core_smoke.py \\' in workflow
-    assert "Audit built pydantic-core Python ABI" in workflow
-    assert "Dlopen built pydantic-core extension" in workflow
-    assert "Supplementary PyO3 source symbol audit" in workflow
+    assert "Audit installed pydantic-core Python ABI" in workflow
+    assert "Dlopen installed pydantic-core extension" in workflow
+    assert "Verify installed pydantic-core wheel" in workflow
+    assert "--verify --expected-version 2.50.5" in workflow
     assert "Audit built Kogwistar Python ABI" in workflow
     assert "Dlopen built Kogwistar extension" in workflow
     assert "scripts/pypy_ffi_symbol_audit.py" in workflow
@@ -87,14 +73,20 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert "pypy3.12-v8.0.1-linux64.tar.gz" in workflow
     assert "--extension" in workflow
     assert "scripts/pypy_native_extension_dlopen.py" in workflow
-    assert 'cargo update --manifest-path rust/Cargo.toml --package pyo3 --precise 0.28.3' in workflow
-    assert 'Path("rust/Cargo.toml")' in workflow
-    assert 'Path("rust/crates/kogwistar-store-graph/Cargo.toml")' in workflow
-    assert 'pyo3 = { version = "0.29.0", features = ["extension-module", "abi3-py312", "generate-import-lib"] }' in workflow
-    assert "pyo3 = { version = '0.29', features = ['abi3', 'auto-initialize'] }" in workflow
-    assert 'pyo3 = { version = "0.28.3", features = ["extension-module"] }' in workflow
-    assert "pyo3 = { version = '0.28.3', features = ['abi3', 'auto-initialize'] }" in workflow
-    assert 'Production and normal' in workflow
+    assert "Build patched pydantic-core wheel" not in workflow
+    assert "Import patched pydantic-core wheel" not in workflow
+    assert "Supplementary PyO3 source symbol audit" not in workflow
+    assert "Apply PyO3 compatibility override for PyPy beta" not in workflow
+    assert "--no-binary=pydantic-core" not in workflow
+    assert "pyo3-ffi/0.26.0/download" not in workflow
+    assert "not(Py_3_12)" not in workflow
+    assert "--precise 0.28.3" not in workflow
+    assert "0.28.3" not in workflow
+    assert "0.26.0" not in workflow
+    workspace_manifest = (ROOT / "rust" / "Cargo.toml").read_text(encoding="utf-8")
+    store_manifest = (ROOT / "rust" / "crates" / "kogwistar-store-graph" / "Cargo.toml").read_text(encoding="utf-8")
+    assert 'pyo3 = { version = "0.29.3", features = ["extension-module", "abi3-py312", "generate-import-lib"] }' in workspace_manifest
+    assert "pyo3 = { version = '0.29', features = ['abi3', 'auto-initialize'] }" in store_manifest
     assert 'python -m maturin build --release --locked' in workflow
     assert '--interpreter "$(command -v python)"' in workflow
     assert '--out "$wheelhouse"' in workflow
@@ -115,16 +107,26 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert "id: pydantic_dlopen" in workflow
     assert "id: native_binary_abi" in workflow
     assert "id: native_dlopen" in workflow
-    assert workflow.index("Audit built pydantic-core Python ABI") < workflow.index(
-        "Import patched pydantic-core wheel"
+    assert workflow.index("Audit installed pydantic-core Python ABI") < workflow.index(
+        "Verify installed pydantic-core wheel"
     )
     assert workflow.index("Audit built Kogwistar Python ABI") < workflow.index(
         "Directly probe PyPy native extension import"
     )
-    assert workflow.count("working-directory: ${{ runner.temp }}") >= 4
+    assert workflow.count("working-directory: ${{ runner.temp }}") >= 3
     assert '"$GITHUB_WORKSPACE/tests"' in workflow
     assert "Run provider-free PyPy CI tests with Python authorities" in workflow
     assert 'KOGWISTAR_IMPL_MODE: "python"' in workflow
+    assert "id: native_build" in workflow
+    assert "Stage native extension into source tree for CI tests" in workflow
+    staging_step = _workflow_step(workflow, "Stage native extension into source tree for CI tests")
+    assert "scripts/pypy_stage_wheel_extension.py" in staging_step
+    assert "--wheelhouse" in staging_step
+    assert "--package-dir" in staging_step
+    native_tests_step = _workflow_step(workflow, "Run provider-free PyPy CI tests with native extension")
+    assert "working-directory: ${{ runner.temp }}" not in native_tests_step
+    authorities_step = _workflow_step(workflow, "Run provider-free PyPy CI tests with Python authorities")
+    assert "working-directory: ${{ runner.temp }}" not in authorities_step
     assert "Keep native PyPy gate visible" in workflow
     assert 'not slow and not manual and not llm_real and not requires_ollama' in workflow
     assert '("numpy", "chromadb")' in workflow
@@ -134,6 +136,76 @@ def test_ci_keeps_automatic_nonblocking_pypy_native_probe() -> None:
     assert "::error title=PyPy native verification::" in workflow
     assert "::error title=PyPy application dependencies::" in workflow
     assert "::error title=PyPy Python-authority tests::" in workflow
+
+
+def _workflow_step(workflow: str, name: str) -> str:
+    start = workflow.index(f"- name: {name}")
+    following = workflow.find("- name: ", start + 1)
+    return workflow[start:] if following == -1 else workflow[start:following]
+
+
+def test_pypy_wheel_staging_script_extracts_native_extension(tmp_path) -> None:
+    import subprocess
+    import sys
+    import zipfile
+
+    script = ROOT / "scripts" / "pypy_stage_wheel_extension.py"
+    wheelhouse = tmp_path / "wheelhouse"
+    wheelhouse.mkdir()
+    wheel = wheelhouse / "kogwistar-0.8.9-cp312-cp312-linux_x86_64.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("kogwistar/__init__.py", "")
+        archive.writestr("kogwistar/_rust.abi3.so", b"native-extension")
+        archive.writestr("kogwistar-0.8.9.dist-info/METADATA", "Metadata-Version: 2.1")
+    package_dir = tmp_path / "source" / "kogwistar"
+    package_dir.mkdir(parents=True)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--wheelhouse",
+            str(wheelhouse),
+            "--package-dir",
+            str(package_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    staged = package_dir / "_rust.abi3.so"
+    assert staged.read_bytes() == b"native-extension"
+    assert not (package_dir / "__init__.py").exists()
+
+
+def test_pypy_wheel_staging_script_rejects_missing_wheel(tmp_path) -> None:
+    import subprocess
+    import sys
+
+    script = ROOT / "scripts" / "pypy_stage_wheel_extension.py"
+    assert script.exists(), script
+    wheelhouse = tmp_path / "wheelhouse"
+    wheelhouse.mkdir()
+    package_dir = tmp_path / "source" / "kogwistar"
+    package_dir.mkdir(parents=True)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--wheelhouse",
+            str(wheelhouse),
+            "--package-dir",
+            str(package_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "No such file" not in result.stderr
+    assert not list(package_dir.glob("_rust*"))
 
 
 def test_pypy311_profile_pins_the_supported_mcp_contract() -> None:
@@ -196,13 +268,13 @@ def test_first_party_typed_dicts_use_pypy_compatible_typing_extensions() -> None
 def test_pypy_rpds_constraint_is_ci_only_and_exact() -> None:
     constraints = CONSTRAINTS.read_text(encoding="utf-8").splitlines()
 
-    assert "rpds-py==2026.5.1" in constraints
+    assert "rpds-py==2026.9.1" in constraints
     assert not any(
-        line.strip().startswith("rpds-py") and line.strip() != "rpds-py==2026.5.1"
+        line.strip().startswith("rpds-py") and line.strip() != "rpds-py==2026.9.1"
         for line in constraints
     )
-    assert "pydantic==2.12.5" in constraints
-    assert "pydantic-core==2.41.5" in constraints
+    assert "pydantic==2.14.4" in constraints
+    assert "pydantic-core==2.50.5" in constraints
     assert "constraints-pypy-3.12.txt" in WORKFLOW.read_text(encoding="utf-8")
 
 

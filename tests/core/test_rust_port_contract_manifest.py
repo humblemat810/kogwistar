@@ -665,16 +665,48 @@ def test_ci_uses_persisted_inspectable_python_smoke_scripts() -> None:
 
     assert "python scripts/package_import_provenance_smoke.py" in workflow
     assert "python scripts/native_wheel_contract_smoke.py --wheelhouse wheelhouse" in workflow
-    assert "python scripts/pypy_pydantic_core_smoke.py --metadata-version" in workflow
     assert "python scripts/pypy_ffi_symbol_audit.py" in workflow
     assert "python scripts/pypy_native_extension_dlopen.py" in workflow
     assert 'python "$GITHUB_WORKSPACE/scripts/pypy_native_extension_smoke.py"' in workflow
     assert (
         "python scripts/pypy_pydantic_core_smoke.py \\\n"
-        '            --verify --expected-version "$version"'
+        "            --verify --expected-version 2.50.5"
     ) in workflow
+    assert "python scripts/pypy_pydantic_core_smoke.py --metadata-version" not in workflow
     assert "python -c" not in workflow
     assert "python -P -c" not in workflow
+
+
+def test_sqlite_native_export_releases_connection_lease_deterministically() -> None:
+    exports = (
+        ROOT
+        / "rust"
+        / "crates"
+        / "kogwistar-python"
+        / "src"
+        / "sections"
+        / "python_exports.rs"
+    ).read_text(encoding="utf-8")
+
+    assert "let connection_lease = guard.get_item(1)?;" in exports
+    assert "_connection_lease" not in exports
+    assert "if !connection_lease.is_none() {" in exports
+    assert 'let _ = connection_lease.call_method0("release");' in exports
+    assert exports.index("native_sqlite_exit") < exports.index(
+        'connection_lease.call_method0("release")'
+    )
+
+
+def test_sqlite_bridge_releases_native_enter_lease_deterministically() -> None:
+    bridge = (ROOT / "kogwistar" / "_rust_bridge.py").read_text(encoding="utf-8")
+    start = bridge.index("def store_sqlite(")
+    end = bridge.index("def _postgres_dsn_for_rust(", start)
+    function = bridge[start:end]
+
+    assert "context_id, lease = native_enter(" in function
+    assert "finally:" in function
+    assert "lease.release()" in function
+    assert function.index("lease.release()") > function.index("finally:")
 
 
 def test_rust_port_manifest_has_required_authority_and_suite_gates() -> None:
