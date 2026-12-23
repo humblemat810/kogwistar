@@ -254,7 +254,7 @@ fn store_sqlite_json(py: Python<'_>, payload_json: &str) -> PyResult<String> {
             (&database, &operation, reuse_session),
         )?;
     let context_id: String = guard.get_item(0)?.extract()?;
-    let _connection_lease = guard.get_item(1)?;
+    let connection_lease = guard.get_item(1)?;
     if let Some(object) = request.as_object_mut() {
         object.insert("context_id".to_owned(), Value::String(context_id.clone()));
     }
@@ -272,7 +272,8 @@ fn store_sqlite_json(py: Python<'_>, payload_json: &str) -> PyResult<String> {
     // ownership checks above and cleanup below under the GIL, but let concurrent
     // Python callers reach the Rust store while one operation waits on SQLite.
     let result = py.detach(move || sqlite_store_json_impl(&payload_json));
-    py.import("kogwistar.engine_core.sqlite_context")?
+    let exit_call = py
+        .import("kogwistar.engine_core.sqlite_context")?
         .call_method1(
             "native_sqlite_exit",
             (
@@ -282,7 +283,11 @@ fn store_sqlite_json(py: Python<'_>, payload_json: &str) -> PyResult<String> {
                 reuse_session,
                 result.is_ok(),
             ),
-        )?;
+        );
+    if !connection_lease.is_none() {
+        let _ = connection_lease.call_method0("release");
+    }
+    exit_call?;
     result.map_err(|(code, message)| store_error(py, code, message))
 }
 

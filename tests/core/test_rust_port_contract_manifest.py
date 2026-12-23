@@ -677,6 +677,26 @@ def test_ci_uses_persisted_inspectable_python_smoke_scripts() -> None:
     assert "python -P -c" not in workflow
 
 
+def test_sqlite_native_export_releases_connection_lease_deterministically() -> None:
+    exports = (
+        ROOT
+        / "rust"
+        / "crates"
+        / "kogwistar-python"
+        / "src"
+        / "sections"
+        / "python_exports.rs"
+    ).read_text(encoding="utf-8")
+
+    assert "let connection_lease = guard.get_item(1)?;" in exports
+    assert "_connection_lease" not in exports
+    assert "if !connection_lease.is_none() {" in exports
+    assert 'let _ = connection_lease.call_method0("release");' in exports
+    assert exports.index("native_sqlite_exit") < exports.index(
+        'connection_lease.call_method0("release")'
+    )
+
+
 def test_rust_port_manifest_has_required_authority_and_suite_gates() -> None:
     manifest = _manifest()
 
