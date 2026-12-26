@@ -75,6 +75,7 @@ class RustEngineSQLite:
             f"kogwistar_rust_sqlite_session_depth_{id(self)}", default=0
         )
         self._transaction_lock = threading.Lock()
+        self._call_lock = threading.RLock()
 
     def _call(self, kind: str, **values: JsonValue) -> _RustResultT:  # pyright: ignore[reportInvalidTypeVarUse]
         """Call the Rust JSON boundary with an explicit caller result type.
@@ -84,18 +85,19 @@ class RustEngineSQLite:
         state its existing result contract without leaking an untyped ``Any``
         through the whole meta-store facade.
         """
-        return cast(
-            _RustResultT,
-            store_sqlite(
-                path=self.db_path,
-                operation={"kind": kind, **values},
-                transaction_id=self._transaction_id.get(),
-                reuse_session=(
-                    self._transaction_id.get() is not None
-                    or self._session_depth.get() > 0
+        with self._call_lock:
+            return cast(
+                _RustResultT,
+                store_sqlite(
+                    path=self.db_path,
+                    operation={"kind": kind, **values},
+                    transaction_id=self._transaction_id.get(),
+                    reuse_session=(
+                        self._transaction_id.get() is not None
+                        or self._session_depth.get() > 0
+                    ),
                 ),
-            ),
-        )
+            )
 
     @property
     def transaction_active(self) -> bool:

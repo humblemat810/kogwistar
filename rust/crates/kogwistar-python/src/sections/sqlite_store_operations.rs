@@ -1464,43 +1464,19 @@ fn sqlite_store_json_impl(payload_json: &str) -> Result<String, (&'static str, S
                     }
                 }
             }
-            if let Some(entry) = existing_cached_sqlite_store(&request.path, &context_id) {
-                let entry = entry
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if entry.context_id != context_id {
-                    return Err(SqliteStoreError::ContextMismatch);
-                }
-                match (&entry.transaction_id, request.transaction_id.as_deref()) {
-                    (Some(active), Some(requested)) if active == requested => {
-                        return sqlite_store_operation_json(&entry.store, operation);
-                    }
-                    (Some(_), _) => {
-                        return Err(SqliteStoreError::TransactionAborted(
-                            "SQLite operation does not own the active transaction".to_owned(),
-                        ));
-                    }
-                    (None, Some(_)) => {
-                        return Err(SqliteStoreError::TransactionAborted(
-                            "SQLite transaction_id is stale".to_owned(),
-                        ));
-                    }
-                    (None, None) => {}
-                }
-            } else if request.transaction_id.is_some() {
-                if any_cached_sqlite_store(&request.path).is_some() {
-                    return Err(SqliteStoreError::ContextMismatch);
-                }
-                return Err(SqliteStoreError::TransactionAborted(
-                    "SQLite transaction_id is stale".to_owned(),
-                ));
-            }
-
-            // This bridge shares database files with Python EngineSQLite.
-            // Calls outside an explicit Rust transaction use no persistent
-            // native session, so every call sees Python's latest commit.
-            let fresh = SqliteStore::open(&request.path)?;
-            sqlite_store_operation_json(&fresh, operation)
+            // Standalone reads/writes (no explicit Rust transaction) reuse one
+            // cached SqliteStore per database path so concurrent pollers and
+            // submitters serialize on a single Mutex<Connection> instead of
+            // opening fresh handles that contend on the SQLite file lock
+            // ("database is locked"). The SqliteStore's own connection mutex
+            // serializes reads against BEGIN IMMEDIATE writes, so sharing one
+            // handle is safe and removes the cross-connection lock race.
+            let entry = cached_sqlite_store(&request.path, &context_id)
+                .map_err(sqlite_cached_store_error)?;
+            let entry = entry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            return sqlite_store_operation_json(&entry.store, operation)
         }
     })();
     result
@@ -1583,25 +1559,6 @@ fn sqlite_cached_store_error((code, message): (&'static str, String)) -> SqliteS
 }
 
 type SharedCachedSqliteStore = std::sync::Arc<Mutex<CachedSqliteStore>>;
-
-fn existing_cached_sqlite_store(path: &str, context_id: &str) -> Option<SharedCachedSqliteStore> {
-    let key = (PathBuf::from(path), context_id.to_owned());
-    sqlite_store_cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&key)
-        .cloned()
-}
-
-fn any_cached_sqlite_store(path: &str) -> Option<SharedCachedSqliteStore> {
-    let path = PathBuf::from(path);
-    sqlite_store_cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .iter()
-        .find(|((cached_path, _), _)| *cached_path == path)
-        .map(|(_, store)| store.clone())
-}
 
 fn cached_sqlite_store(
     path: &str,

@@ -569,10 +569,15 @@ def scoped_namespace(engine: GraphKnowledgeEngine, namespace: str) -> Iterator[N
     """Temporarily scope a graph engine to a namespace without mutating it."""
     proxy = _NamespacedEngineProxy(engine, namespace)
     lock = _get_engine_ns_lock(engine)
+    # Phase 1: acquire the lock only to atomically rebind subsystems to the
+    # namespace proxy, then release it before the caller's work begins.  This
+    # keeps the engine namespace lock off the critical path of graph reads and
+    # meta-store calls, so concurrent pollers (list_projected) are not blocked
+    # by submitters (send_message) that hold the lock across SQLite operations.
+    rebindings: list[tuple[object, str, object]] = []
     with lock:
         # Capture bindings only after acquiring the lock so a waiting scope
         # cannot save and later restore another scope's temporary proxy.
-        rebindings: list[tuple[object, str, object]] = []
         for sub_name in _SUBSYSTEMS_WITH_E:
             sub = getattr(engine, sub_name, None)
             if sub is not None and hasattr(sub, "_e"):
@@ -584,9 +589,11 @@ def scoped_namespace(engine: GraphKnowledgeEngine, namespace: str) -> Iterator[N
 
         for obj, attr, _ in rebindings:
             setattr(obj, attr, proxy)
-        try:
-            yield
-        finally:
+    try:
+        yield
+    finally:
+        # Phase 2: re-acquire the lock only to restore original bindings.
+        with lock:
             for obj, attr, old_val in rebindings:
                 setattr(obj, attr, old_val)
 
