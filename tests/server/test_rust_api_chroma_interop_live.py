@@ -810,10 +810,14 @@ def test_rust_graph_mutation_is_readable_by_python_over_chroma(
         expected = {"nodes": {source_id, target_id}, "edges": {edge_id}}
         observed: dict[str, set[str]] = {}
         while time.monotonic() < deadline:
-            observed = {
-                name: set(client.get_collection(name).get(ids=sorted(ids))["ids"])
-                for name, ids in expected.items()
-            }
+            try:
+                observed = {
+                    name: set(client.get_collection(name).get(ids=sorted(ids))["ids"])
+                    for name, ids in expected.items()
+                }
+            except chromadb.errors.InternalError:
+                # Transient mid-write segment state; keep polling to deadline.
+                pass
             if observed == expected:
                 break
             if rust_process.poll() is not None:
@@ -1080,9 +1084,13 @@ def test_python_stage1_is_promoted_by_rust_native_worker(
 
         while time.monotonic() < deadline:
             for collection_name, entity_ids in expected_projection.items():
-                result = client.get_collection(collection_name).get(
-                    ids=sorted(entity_ids), include=["embeddings", "metadatas"]
-                )
+                try:
+                    result = client.get_collection(collection_name).get(
+                        ids=sorted(entity_ids), include=["embeddings", "metadatas"]
+                    )
+                except chromadb.errors.InternalError:
+                    # Transient mid-write segment state; keep polling to deadline.
+                    continue
                 if set(result["ids"]) == entity_ids:
                     projected[collection_name] = result
             if set(projected) == set(expected_projection) and all_projection_jobs_done():

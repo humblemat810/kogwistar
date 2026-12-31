@@ -22,10 +22,8 @@ from kogwistar.engine_core.engine import (
     scoped_namespace,
 )
 from kogwistar.engine_core.models import Edge
-from kogwistar.engine_core.subsystems.read import (
-    ReadSubsystem,
-    _namespace_scoped_where,
-)
+from kogwistar.engine_core.subsystems.read import ReadSubsystem
+from kogwistar.engine_core.where_filter import compose_namespace_where
 from tests._helpers.fake_backend import build_fake_backend
 from tests._helpers.graph_builders import build_entity_node, mk_document_grounding
 
@@ -182,18 +180,18 @@ def test_scoped_edge_scan_excludes_other_namespaces() -> None:
     ],
 )
 def test_namespace_scoped_where_composes_filters(where, expected) -> None:
-    assert _namespace_scoped_where(where, "ws:demo:g:curated_kg") == expected
+    assert compose_namespace_where(where, "ws:demo:g:curated_kg") == expected
 
 
 def test_namespace_scoped_where_preserves_legacy_default_and_explicit_namespace() -> None:
-    assert _namespace_scoped_where(None, "default") is None
-    assert _namespace_scoped_where({"graph_space": "x"}, "default") == {
+    assert compose_namespace_where(None, "default") is None
+    assert compose_namespace_where({"graph_space": "x"}, "default") == {
         "graph_space": "x"
     }
-    assert _namespace_scoped_where(
+    assert compose_namespace_where(
         {"namespace": "ws:other:g:source"}, "ws:demo:g:curated_kg"
     ) == {"namespace": "ws:other:g:source"}
-    assert _namespace_scoped_where(None, "") is None
+    assert compose_namespace_where(None, "") is None
 
 
 def test_scoped_where_reads_the_engine_namespace() -> None:

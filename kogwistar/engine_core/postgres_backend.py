@@ -78,6 +78,7 @@ from ..utils.embedding_vectors import (
     normalize_embedding_rows,
     normalize_embedding_vector,
 )
+from .where_filter import compose_namespace_where
 from .async_compat import run_awaitable_blocking
 from .embedding_profile import EmbeddingProfileError, EmbeddingStorageState
 from .storage_backend import (
@@ -813,6 +814,17 @@ class PgVectorBackend:
     two_stage_projection_capability: TwoStageProjectionCapability
     two_stage_projection_adapter: TwoStageProjectionAdapter | None
     async_two_stage_projection_adapter: AsyncTwoStageProjectionAdapter | None
+
+    def normalize_scoped_where(
+        self, where: dict[str, JsonValue] | None, namespace: object
+    ) -> dict[str, JsonValue] | None:
+        """ADR-022 hook: identity beyond namespace composition.
+
+        ``where_jsonb`` already translates the composed canonical form
+        (multi-key AND dicts and ``$and``/``$or`` clauses), so the portable
+        composition passes through unchanged.
+        """
+        return compose_namespace_where(where, namespace)
 
     @staticmethod
     def _normalize_distance(distance: str) -> str:
