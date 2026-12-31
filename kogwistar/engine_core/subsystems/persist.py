@@ -416,6 +416,22 @@ class PersistSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         ) -> set[str]:
             if not entity_ids:
                 return set()
+
+            def backend_existing_ids(ids: set[str]) -> set[str]:
+                if not ids:
+                    return set()
+                getter = (
+                    self._e.backend.node_get
+                    if entity_kind == "node"
+                    else self._e.backend.edge_get
+                )
+                return set(
+                    _backend_mapping(
+                        run_awaitable_blocking(getter(ids=sorted(ids)))
+                    ).get("ids")
+                    or []
+                )
+
             if isinstance(metadata, RustEnginePostgresMetaStore):
                 table_attr = "nodes" if entity_kind == "node" else "edges"
                 table = getattr(self._e.backend, table_attr).name
@@ -429,18 +445,27 @@ class PersistSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
                     limit=len(entity_ids),
                     for_update=metadata.transaction_active,
                 )
-                return {str(record["id"]) for record in records}
-            getter = (
-                self._e.backend.node_get
-                if entity_kind == "node"
-                else self._e.backend.edge_get
-            )
-            return set(
-                _backend_mapping(
-                    run_awaitable_blocking(getter(ids=sorted(entity_ids)))
-                ).get("ids")
-                or []
-            )
+                found = {str(record["id"]) for record in records}
+                missing = entity_ids - found
+                if not missing:
+                    return found
+                # PYTHON_PARITY_NOTE_V1: the structural endpoint contract is
+                # namespace-agnostic, mirroring
+                # ``adjudicate.AdjudicateSubsystem._backend_entity_exists``.
+                # An endpoint id may legitimately live in another graph-space
+                # namespace (cross-namespace grouping edges), which the
+                # namespace-scoped projection query above cannot see; confirm
+                # those ids at the unscoped backend primitive instead. Fails
+                # closed: a backend error leaves ids unresolved and the write
+                # is rejected exactly as before. Projection reads remain
+                # strictly namespace-isolated; this supplement never widens
+                # them.
+                try:
+                    found |= backend_existing_ids(missing)
+                except Exception:
+                    pass
+                return found
+            return backend_existing_ids(entity_ids)
 
         need_nodes = set((edge.source_ids or []) + (edge.target_ids or []))
         if need_nodes:

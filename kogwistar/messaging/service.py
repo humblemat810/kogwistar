@@ -5,13 +5,13 @@ import time
 import uuid
 from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime, timezone
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, cast
 from typing_extensions import TypedDict
 from pydantic_extension.model_slicing import use_mode
 
 from kogwistar.acl import current_acl_context
-from kogwistar.engine_core.engine import scoped_namespace
+from kogwistar.engine_core.engine import effective_namespace, scoped_namespace
 from kogwistar.engine_core.models import Edge, Grounding, Node, Span
 from kogwistar.engine_core.utils.refs import default_verification
 from kogwistar.implementation_selection import (
@@ -56,6 +56,29 @@ class LaneProjectionRecord(TypedDict):
 
 if TYPE_CHECKING:
     from kogwistar.engine_core.engine import GraphKnowledgeEngine
+
+
+def _lane_namespace(engine: GraphKnowledgeEngine, claims: Mapping[str, object]) -> str:
+    """Resolve the namespace lane messaging reads and writes into.
+
+    Authority order:
+
+    1. ``claims["storage_ns"]``, the explicit durable storage binding that
+       ``durable_storage_namespace_context`` installs.
+    2. The ambient namespace scope. ``scoped_namespace`` rebinds each engine
+       subsystem's ``_e`` to a namespace proxy without mutating the engine, so
+       ``engine.namespace`` keeps reporting the base namespace while
+       ``WriteSubsystem._attach_graph_namespace`` persists the proxy's. Reading
+       the effective namespace keeps a lane message inside the scope the caller
+       opened instead of silently dropping it into the base namespace, where a
+       namespace-scoped read could no longer see it.
+    3. The engine's own base namespace.
+    """
+
+    storage_ns = claims.get("storage_ns")
+    if storage_ns:
+        return str(storage_ns)
+    return effective_namespace(engine)
 
 
 class LaneMessageMetaStoreLike(Protocol):
@@ -277,11 +300,7 @@ class LaneMessagingService:
         idempotency_lookup: LaneMessageLookup | None = None,
     ) -> LaneMessageSendResult:
         claims = claims_ctx.get() or {}
-        namespace = str(
-            claims.get("storage_ns")
-            or getattr(self.engine, "namespace", "default")
-            or "default"
-        )
+        namespace = _lane_namespace(self.engine, claims)
         effective_scope = str(security_scope or get_security_scope()).strip().lower()
         shared_flag = bool(shared_scope or shared_inbox)
         effective_purpose = _infer_message_purpose(msg_type, purpose)
@@ -547,11 +566,7 @@ class LaneMessagingService:
         completed: bool | None = None,
     ) -> None:
         claims = claims_ctx.get() or {}
-        namespace = str(
-            claims.get("storage_ns")
-            or getattr(self.engine, "namespace", "default")
-            or "default"
-        )
+        namespace = _lane_namespace(self.engine, claims)
         now_iso = _now_iso()
         unit_of_work = getattr(self.engine, "unit_of_work", None) or getattr(
             self.engine, "uow", None
@@ -643,11 +658,7 @@ class LaneMessagingService:
         """
         claim = self._meta_store().claim_projected_lane_messages
         claims = claims_ctx.get() or {}
-        namespace = str(
-            claims.get("storage_ns")
-            or getattr(self.engine, "namespace", "default")
-            or "default"
-        )
+        namespace = _lane_namespace(self.engine, claims)
         visible_rows = self.list_projected(
             inbox_id=inbox_id,
             run_id=run_id,
@@ -723,11 +734,7 @@ class LaneMessagingService:
         if relation not in {"handled_by_step", "emitted_by_step"}:
             raise ValueError("unsupported lane-message workflow-step relation")
         claims = claims_ctx.get() or {}
-        namespace = str(
-            claims.get("storage_ns")
-            or getattr(self.engine, "namespace", "default")
-            or "default"
-        )
+        namespace = _lane_namespace(self.engine, claims)
         with scoped_namespace(self.engine, namespace):
             message_nodes = self.engine.read.get_nodes(ids=[str(message_id)], limit=1)
             step_nodes = self.engine.read.get_nodes(ids=[str(step_id)], limit=1)
@@ -817,11 +824,7 @@ class LaneMessagingService:
     ) -> list[ProjectedLaneMessageRow]:
         list_fn = self._meta_store().list_projected_lane_messages
         claims = claims_ctx.get() or {}
-        namespace = str(
-            claims.get("storage_ns")
-            or getattr(self.engine, "namespace", "default")
-            or "default"
-        )
+        namespace = _lane_namespace(self.engine, claims)
         rows = list_fn(
             namespace=namespace,
             inbox_id=inbox_id,
@@ -875,7 +878,9 @@ class LaneMessagingService:
         limit: int = 100,
         newest_first: bool = False,
     ) -> list[Node]:
-        target_namespace = str(namespace or getattr(self.engine, "namespace", "default") or "default")
+        target_namespace = str(namespace) if namespace else _lane_namespace(
+            self.engine, claims_ctx.get() or {}
+        )
         lower = _coerce_lane_datetime(created_at_gte)
         upper = _coerce_lane_datetime(created_at_lte)
         lower_available = _coerce_lane_datetime(available_at_gte)
@@ -940,7 +945,9 @@ class LaneMessagingService:
         namespace: str | None = None,
         rebuild: bool = False,
     ) -> LaneMessageProjectionRepairResult:
-        target_namespace = str(namespace or getattr(self.engine, "namespace", "default") or "default")
+        target_namespace = str(namespace) if namespace else _lane_namespace(
+            self.engine, claims_ctx.get() or {}
+        )
         records = self._lane_projection_records_from_events(target_namespace)
         if not records:
             records = self._lane_projection_records_from_graph(target_namespace)

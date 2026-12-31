@@ -958,3 +958,51 @@ def test_lane_message_lookup_supports_newest_first_and_time_filters():
     finally:
         claims_ctx.reset(token)
         shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def test_lane_message_follows_the_ambient_namespace_scope():
+    engine, test_db_dir = _make_engine()
+    namespace = "ws:demo:conv:bg"
+
+    try:
+        with scoped_namespace(engine, namespace):
+            engine.send_lane_message(
+                conversation_id="conv-scope",
+                inbox_id="inbox:worker:maintenance",
+                sender_id="lane:foreground",
+                recipient_id="lane:worker:maintenance",
+                msg_type="request.maintenance",
+                payload={"request_node_id": "req-scope"},
+            )
+            messages = engine.read.get_nodes(where={"artifact_kind": "lane_message"})
+
+        assert len(messages) == 1
+        assert messages[0].metadata["namespace"] == namespace
+    finally:
+        shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def test_lane_message_durable_storage_claim_overrides_the_ambient_scope():
+    engine, test_db_dir = _make_engine()
+    namespace = "ws:demo:conv:bg"
+
+    sender_token = claims_ctx.set({"storage_ns": namespace})
+    try:
+        with scoped_namespace(engine, "ws:demo:other:g:source"):
+            engine.send_lane_message(
+                conversation_id="conv-claim",
+                inbox_id="inbox:worker:maintenance",
+                sender_id="lane:foreground",
+                recipient_id="lane:worker:maintenance",
+                msg_type="request.maintenance",
+                payload={"request_node_id": "req-claim"},
+            )
+
+        with scoped_namespace(engine, namespace):
+            messages = engine.read.get_nodes(where={"artifact_kind": "lane_message"})
+
+        assert len(messages) == 1
+        assert messages[0].metadata["namespace"] == namespace
+    finally:
+        claims_ctx.reset(sender_token)
+        shutil.rmtree(test_db_dir, ignore_errors=True)

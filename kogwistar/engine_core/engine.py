@@ -591,6 +591,27 @@ def scoped_namespace(engine: GraphKnowledgeEngine, namespace: str) -> Iterator[N
                 setattr(obj, attr, old_val)
 
 
+def effective_namespace(engine: GraphKnowledgeEngine) -> str:
+    """Return the namespace ``engine``'s write subsystem will stamp.
+
+    ``scoped_namespace`` rebinds every subsystem's ``_e`` to a
+    ``_NamespacedEngineProxy`` instead of mutating the engine, so
+    ``engine.namespace`` keeps reporting the base namespace even while the
+    subsystems write under a scoped one. ``WriteSubsystem`` persists
+    ``_e.namespace`` onto every projection row, which makes that binding the
+    authoritative namespace for a caller that has to name where it writes.
+
+    Outside any scope the write subsystem's ``_e`` is the engine itself, so
+    this returns ``engine.namespace`` unchanged.
+    """
+
+    write = getattr(engine, "write", None)
+    candidate = getattr(getattr(write, "_e", None), "namespace", None)
+    if isinstance(candidate, str) and candidate:
+        return candidate
+    return str(getattr(engine, "namespace", "default") or "default")
+
+
 class GraphKnowledgeEngine:
     """
     The **Base Abstraction** for the knowledge graph/graph database.
