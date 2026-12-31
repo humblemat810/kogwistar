@@ -229,11 +229,52 @@ class ChromaStorageInspector:
         return state
 
 
+def _chroma_safe_where(where: Mapping[str, object]) -> object:
+    """Normalize a where filter into Chroma's single-operator grammar.
+
+    Chroma validates ``$and``/``$or`` clauses recursively and requires every
+    clause to carry exactly one top-level key, while namespace-scoped reads
+    compose an ``$and`` wrapper around a multi-key caller filter. Split
+    compound clauses into single-key equalities (which preserve AND
+    semantics), keep them as nested ``$and`` wrappers under ``$or``, and
+    collapse degenerate single-clause wrappers, because Chroma also rejects
+    logical operators with fewer than two clauses. Shapes Chroma already
+    accepts are returned unchanged; deeper nesting than the namespace-scope
+    wrapper is left for Chroma to accept or reject.
+    """
+    if not where:
+        return where
+    if len(where) > 1:
+        return {"$and": [{key: value} for key, value in where.items()]}
+    (operator, clauses), = where.items()
+    if operator not in ("$and", "$or") or not isinstance(clauses, list):
+        return where
+    flattened: list[object] = []
+    changed = False
+    for clause in clauses:
+        if isinstance(clause, Mapping) and len(clause) > 1:
+            changed = True
+            single_key_clauses = [{key: value} for key, value in clause.items()]
+            if operator == "$and":
+                flattened.extend(single_key_clauses)
+                continue
+            clause = {"$and": single_key_clauses}
+        flattened.append(clause)
+    if len(flattened) == 1:
+        return flattened[0]
+    if changed:
+        return {operator: flattened}
+    return where
+
+
 def _chroma_safe_kwargs(kwargs: dict[str, object]) -> dict[str, object]:
     """Adapt compound filters and unsupported metadata for Chroma.
 
     Chroma requires multi-field filters to use an explicit logical operator;
     flat metadata filters retain their public AND semantics via ``$and``.
+    Namespace-scoped ``$and`` wrappers around multi-key clauses are split at
+    this boundary as well, so scoped reads reach Chroma with one operator per
+    clause.
     Chroma also accepts only scalar metadata values and flat lists. Compound
     JSON values use a tagged string representation and are restored on reads.
     Null values are omitted, preserving their effective ``metadata.get(key)``
@@ -241,11 +282,10 @@ def _chroma_safe_kwargs(kwargs: dict[str, object]) -> dict[str, object]:
     """
     safe_kwargs = kwargs
     where = kwargs.get("where")
-    if isinstance(where, Mapping) and len(where) > 1:
-        safe_kwargs = {
-            **safe_kwargs,
-            "where": {"$and": [{key: value} for key, value in where.items()]},
-        }
+    if isinstance(where, Mapping):
+        safe_where = _chroma_safe_where(where)
+        if safe_where is not where:
+            safe_kwargs = {**safe_kwargs, "where": safe_where}
 
     metadatas = kwargs.get("metadatas")
     if not isinstance(metadatas, (list, tuple)):
