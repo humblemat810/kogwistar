@@ -151,15 +151,40 @@ class AdjudicateSubsystem(NamespaceProxy["GraphKnowledgeEngine"], AdjudicateLike
         )
 
     def classify_endpoint_id(self, rid: str) -> str:
-        if self._e.raw_read.node_exists(ids=[rid]):
+        if self._backend_entity_exists("node", rid):
             return "node"
-        if self._e.raw_read.edge_exists(ids=[rid]):
+        if self._backend_entity_exists("edge", rid):
             return "edge"
         if self._stage1_target("node", rid) is not None:
             return "node"
         if self._stage1_target("edge", rid) is not None:
             return "edge"
         raise ValueError(f"Unknown endpoint id {rid!r} (not a node or edge)")
+
+    def _backend_entity_exists(self, kind: str, entity_id: str) -> bool:
+        """Structural existence check at the backend storage-primitive level.
+
+        PYTHON_PARITY_NOTE_V1: endpoint adjudication answers "what kind of
+        entity does this id name", not "is this entity visible in the current
+        namespace". It therefore follows the same unscoped lookup as
+        ``fetch_target`` above, and not the namespace-scoped
+        ``ReadSubsystem.get_nodes``/``node_exists`` projection reads.
+        Namespace isolation is enforced by the projection read layer; the
+        backend ``node_get``/``edge_get`` primitives are id-keyed storage
+        lookups on every backend (Python in-memory/Chroma/PostgreSQL and the
+        native PostgreSQL tables alike), so this seam behaves identically on
+        both language paths. Cross-namespace edge endpoints (for example
+        curated grouping edges referencing source-space pages) depend on it.
+        """
+        getter = (
+            self._e.backend.node_get
+            if kind == "node"
+            else self._e.backend.edge_get
+        )
+        got = _response_mapping(
+            run_awaitable_blocking(getter(ids=[entity_id], include=["metadatas"]))
+        )
+        return bool(_response_values(got.get("ids")))
 
     def split_endpoints(
         self,

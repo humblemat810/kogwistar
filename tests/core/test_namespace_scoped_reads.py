@@ -243,3 +243,98 @@ def test_effective_namespace_is_the_namespace_the_write_subsystem_stamps() -> No
         assert stored[0].metadata["namespace"] == "ws:demo:g:curated_kg"
     finally:
         shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def _mk_cross_namespace_edge(edge_id: str, source_ids: list[str], target_ids: list[str]) -> Edge:
+    return Edge(
+        id=edge_id,
+        label="grouping link",
+        type="relationship",
+        summary="grouping link",
+        relation="member_of_document",
+        source_ids=source_ids,
+        target_ids=target_ids,
+        source_edge_ids=[],
+        target_edge_ids=[],
+        doc_id="doc::grouping",
+        mentions=[mk_document_grounding("doc::grouping")],
+        metadata={"graph_space": "curated_kg"},
+        level_from_root=0,
+    )
+
+
+def test_cross_namespace_edge_write_succeeds_and_scans_stay_isolated() -> None:
+    """Regression: curated grouping edges may reference source-space pages.
+
+    The endpoint contract is structural and namespace-agnostic, so a write
+    under ``curated_kg`` whose endpoints live in ``source`` must succeed;
+    projection scans must still isolate by namespace.
+    """
+    engine, test_db_dir = _make_engine()
+    try:
+        _write_nodes(engine, "ws:demo:g:source", "source")
+        _write_nodes(engine, "ws:demo:g:curated_kg", "curated")
+
+        with scoped_namespace(engine, "ws:demo:g:curated_kg"):
+            engine.write.add_edge(
+                _mk_cross_namespace_edge(
+                    "edge::cross", ["source::0"], ["curated::0"]
+                )
+            )
+            stored_edges = engine.read.get_edges(limit=500)
+            stored_nodes = engine.read.get_nodes(limit=500)
+
+        assert [str(edge.id) for edge in stored_edges] == ["edge::cross"]
+        assert {str(node.id).split("::")[0] for node in stored_nodes} == {"curated"}
+    finally:
+        shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def test_classify_endpoint_id_resolves_ids_from_other_namespaces() -> None:
+    """Regression: adjudication classifies id kind, not namespace visibility.
+
+    ``classify_endpoint_id`` must resolve ids that live in a different graph
+    space than the ambient namespace, matching the unscoped backend primitive
+    contract (see ``adjudicate.AdjudicateSubsystem._backend_entity_exists``).
+    """
+    engine, test_db_dir = _make_engine()
+    try:
+        _write_nodes(engine, "ws:demo:g:source", "source")
+        with scoped_namespace(engine, "ws:demo:g:source"):
+            engine.write.add_edge(
+                _mk_cross_namespace_edge("edge::source", ["source::0"], ["source::1"])
+            )
+
+        with scoped_namespace(engine, "ws:demo:g:curated_kg"):
+            assert engine._classify_endpoint_id("source::0") == "node"
+            assert engine._classify_endpoint_id("edge::source") == "edge"
+            with pytest.raises(ValueError):
+                engine._classify_endpoint_id("nowhere::9")
+    finally:
+        shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def test_assert_endpoints_exist_allows_cross_namespace_endpoints() -> None:
+    """Regression: the structural endpoint check is namespace-agnostic.
+
+    ``assert_endpoints_exist`` must accept endpoints stored under another
+    graph space, and must still reject ids that exist nowhere.
+    """
+    engine, test_db_dir = _make_engine()
+    try:
+        _write_nodes(engine, "ws:demo:g:source", "source")
+
+        with scoped_namespace(engine, "ws:demo:g:curated_kg"):
+            engine.persist.assert_endpoints_exist(
+                _mk_cross_namespace_edge(
+                    "edge::pending", ["source::0"], ["source::1"]
+                )
+            )
+            with pytest.raises(ValueError):
+                engine.persist.assert_endpoints_exist(
+                    _mk_cross_namespace_edge(
+                        "edge::missing", ["source::0"], ["nowhere::9"]
+                    )
+                )
+    finally:
+        shutil.rmtree(test_db_dir, ignore_errors=True)
