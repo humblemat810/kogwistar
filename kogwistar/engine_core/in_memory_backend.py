@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, TypeGuard, cast
 
 from kogwistar.engine_core.embedding_profile import EmbeddingStorageState
 from kogwistar.engine_core.canonical_events import canonical_revision_job_payload
+from kogwistar.engine_core.where_filter import compose_namespace_where
 from kogwistar.engine_core.in_memory_meta import InMemoryMetaStore
 from kogwistar.engine_core.models import Edge, Node
 from kogwistar.implementation_selection import assert_transaction_entry_allowed
@@ -559,6 +560,17 @@ class InMemoryBackend:
         )
         self.two_stage_projection_adapter = _InMemoryTwoStageProjectionAdapter(self)
         self.async_two_stage_projection_adapter = AsyncInMemoryTwoStageProjectionAdapter(self)
+
+    def normalize_scoped_where(
+        self, where: dict[str, JsonValue] | None, namespace: object
+    ) -> dict[str, JsonValue] | None:
+        """ADR-022 hook: identity beyond namespace composition.
+
+        ``_matches_where_python`` already accepts the composed canonical form
+        (multi-key AND dicts and ``$and``/``$or`` clauses), so the portable
+        composition passes through unchanged.
+        """
+        return compose_namespace_where(where, namespace)
 
     def embedding_storage_scope(self) -> str:
         """Identify this volatile backend instance for profile checks."""

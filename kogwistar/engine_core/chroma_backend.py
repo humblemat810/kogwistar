@@ -6,17 +6,19 @@ import uuid
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from .async_compat import run_awaitable_blocking
 from .embedding_profile import EmbeddingStorageState
 from ..implementation_selection import assert_callback_side_effect_allowed
+from ..json_types import JsonValue
 from .storage_backend import (
     AsyncTwoStageProjectionAdapter,
     AtomicMutationCapability,
     TwoStageProjectionAdapter,
     TwoStageProjectionCapability,
 )
+from .where_filter import compose_namespace_where
 
 _VECTOR_COLLECTION_NAMES = (
     "nodes_index",
@@ -442,6 +444,21 @@ class ChromaBackend:
     @property
     def vector_distance_kind(self) -> str:
         return self._vector_distance_kind
+
+    def normalize_scoped_where(
+        self, where: dict[str, JsonValue] | None, namespace: object
+    ) -> dict[str, JsonValue] | None:
+        """ADR-022 hook: compose the namespace scope, then Chroma-normalize.
+
+        ``compose_namespace_where`` is the portable denominator (namespace
+        equality on top of the caller filter); ``_chroma_safe_where`` adapts
+        the result to Chroma's single-operator clause grammar so scoped reads
+        pass ``chromadb.api.types.validate_where``.
+        """
+        composed = compose_namespace_where(where, namespace)
+        if composed is None:
+            return None
+        return cast(dict[str, JsonValue], _chroma_safe_where(composed))
 
     def embedding_storage_scope(self) -> str:
         """Return a stable, secret-free identity for this Chroma directory."""

@@ -30,6 +30,7 @@ from ..models import Document, Edge, Node
 from ..types import GraphEntityKind
 from ..utils.refs import ref_doc_id, ref_insertion_method
 from ..vector_search import VectorSearchHit, similarity_from_distance
+from ..where_filter import WhereFilterBackend, compose_namespace_where
 from ...implementation_selection import implementation_selection_bound
 from .base import NamespaceProxy
 
@@ -42,54 +43,6 @@ TGraphEntity = TypeVar("TGraphEntity", bound=Node | Edge)
 
 # Match Python backend's unbounded reference enumeration in PostgreSQL's BIGINT LIMIT.
 _POSTGRES_UNBOUNDED_READ_LIMIT = (1 << 63) - 1
-
-# The namespace that keeps the pre-scoping, workspace-global read behaviour.
-# ``legacy_default`` in ``graph_filter_sql_with_exclusions``
-# (rust/crates/kogwistar-store-sql/src/graph.rs) only widens this one namespace;
-# every named namespace is a strict isolation boundary.
-_LEGACY_UNSCOPED_NAMESPACE = "default"
-
-
-def _namespace_scoped_where(
-    where: dict[str, JsonValue] | None, namespace: object
-) -> dict[str, JsonValue] | None:
-    """Return ``where`` constrained to ``namespace`` for Python-backend reads.
-
-    The Rust-selected projection read always isolates by namespace because
-    ``graph_scope_pairs`` / ``graph_scope_identity_predicate`` in
-    ``rust/crates/kogwistar-store-sql/src/graph.rs`` emit a namespace equality
-    pair for every scan. The Python backends (in-memory, Chroma, PostgreSQL)
-    have no namespace column, so the same isolation has to travel as a metadata
-    equality filter. ``WriteSubsystem._attach_graph_namespace`` guarantees every
-    node/edge projection row carries ``metadata["namespace"]``, which makes that
-    filter exact rather than best-effort.
-
-    A caller that already pins ``namespace`` keeps its explicit choice, and the
-    legacy ``default`` namespace stays unfiltered so pre-scoping deployments keep
-    seeing the rows they see today.
-    """
-
-    if not isinstance(namespace, str) or not namespace:
-        return where
-    if namespace == _LEGACY_UNSCOPED_NAMESPACE:
-        return where
-    if where is None:
-        return {"namespace": namespace}
-    if not isinstance(where, dict):
-        return where
-    clauses = where.get("$and")
-    if "$and" in where:
-        if not isinstance(clauses, list):
-            return where
-        if any(
-            isinstance(clause, Mapping) and "namespace" in clause for clause in clauses
-        ):
-            return where
-        return {"$and": [*clauses, {"namespace": namespace}]}
-    if "namespace" in where:
-        return where
-    return {"$and": [dict(where), {"namespace": namespace}]}
-
 
 def _json_object(value: object) -> JsonObject:
     """Narrow backend payloads at the graph read boundary."""
@@ -602,8 +555,17 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         Follows ``graph_scope_pairs`` in
         ``rust/crates/kogwistar-store-sql/src/graph.rs``, the Python counterpart
         of the ``GraphScope`` the Rust-selected projection read builds.
+
+        ADR-022: when the backend implements ``WhereFilterBackend``, namespace
+        composition delegates to its ``normalize_scoped_where`` hook so each
+        backend owns the final filter shape; backends without the hook (legacy
+        fakes, third-party stores) keep the shared portable composition.
         """
-        return _namespace_scoped_where(where, getattr(self._e, "namespace", None))
+        namespace = getattr(self._e, "namespace", None)
+        backend = getattr(self._e, "backend", None)
+        if isinstance(backend, WhereFilterBackend):
+            return backend.normalize_scoped_where(where, namespace)
+        return compose_namespace_where(where, namespace)
 
     def _node_get_raw(
         self,
