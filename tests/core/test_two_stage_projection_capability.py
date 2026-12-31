@@ -248,6 +248,91 @@ def test_chroma_safe_kwargs_preserves_flat_filter_and_normalizes_compound_and() 
     assert _chroma_safe_kwargs(logical_kwargs) is logical_kwargs
 
 
+def test_chroma_safe_kwargs_splits_multi_key_clauses_in_namespace_scope_wrapper() -> None:
+    # Shape composed by ReadSubsystem._namespace_scoped_where around a
+    # multi-key caller filter. Chroma validates every $and clause
+    # recursively and rejects multi-key clauses, so the boundary shim has
+    # to split them into single-key equalities.
+    scoped: dict[str, object] = {
+        "$and": [
+            {
+                "workspace_id": "rmp-python",
+                "conversation_lane": "background",
+                "artifact_kind": "candidate_link",
+            },
+            {"namespace": "ws:conv:bg"},
+        ]
+    }
+    kwargs: dict[str, object] = {"where": scoped}
+
+    safe = _chroma_safe_kwargs(kwargs)
+
+    assert safe == {
+        "where": {
+            "$and": [
+                {"workspace_id": "rmp-python"},
+                {"conversation_lane": "background"},
+                {"artifact_kind": "candidate_link"},
+                {"namespace": "ws:conv:bg"},
+            ]
+        }
+    }
+    assert kwargs["where"] == scoped
+
+
+def test_chroma_safe_kwargs_keeps_or_clauses_nested_and_collapses_single_clause_wrappers() -> None:
+    # Under $or a multi-key clause keeps AND semantics, so it must stay a
+    # nested $and wrapper instead of being spliced into the disjunction.
+    or_kwargs: dict[str, object] = {
+        "where": {
+            "$or": [
+                {"status": "pending", "lane": "background"},
+                {"status": "running"},
+            ]
+        }
+    }
+    safe = _chroma_safe_kwargs(or_kwargs)
+    assert safe == {
+        "where": {
+            "$or": [
+                {"$and": [{"status": "pending"}, {"lane": "background"}]},
+                {"status": "running"},
+            ]
+        }
+    }
+
+    single_clause = _chroma_safe_kwargs(
+        {"where": {"$and": [{"artifact_kind": "candidate_link"}]}}
+    )
+    assert single_clause == {"where": {"artifact_kind": "candidate_link"}}
+
+    untouched: dict[str, object] = {
+        "where": {"$and": [{"status": "pending"}, {"status": "running"}]}
+    }
+    assert _chroma_safe_kwargs(untouched) is untouched
+
+
+def test_scoped_where_shape_passes_chroma_where_validation() -> None:
+    types_module = pytest.importorskip("chromadb.api.types")
+    validate_where = types_module.validate_where
+
+    scoped: dict[str, object] = {
+        "$and": [
+            {
+                "workspace_id": "rmp-python",
+                "conversation_lane": "background",
+                "artifact_kind": "candidate_link",
+            },
+            {"namespace": "ws:conv:bg"},
+        ]
+    }
+    with pytest.raises(ValueError, match="exactly one operator"):
+        validate_where(scoped)
+
+    safe = _chroma_safe_kwargs({"where": scoped})
+    validate_where(safe["where"])
+
+
 def test_chroma_backend_add_sanitizes_null_metadata_at_collection_boundary() -> None:
     class _Collection:
         received: dict[str, object] | None = None
