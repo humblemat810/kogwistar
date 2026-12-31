@@ -43,6 +43,53 @@ TGraphEntity = TypeVar("TGraphEntity", bound=Node | Edge)
 # Match Python backend's unbounded reference enumeration in PostgreSQL's BIGINT LIMIT.
 _POSTGRES_UNBOUNDED_READ_LIMIT = (1 << 63) - 1
 
+# The namespace that keeps the pre-scoping, workspace-global read behaviour.
+# ``legacy_default`` in ``graph_filter_sql_with_exclusions``
+# (rust/crates/kogwistar-store-sql/src/graph.rs) only widens this one namespace;
+# every named namespace is a strict isolation boundary.
+_LEGACY_UNSCOPED_NAMESPACE = "default"
+
+
+def _namespace_scoped_where(
+    where: dict[str, JsonValue] | None, namespace: object
+) -> dict[str, JsonValue] | None:
+    """Return ``where`` constrained to ``namespace`` for Python-backend reads.
+
+    The Rust-selected projection read always isolates by namespace because
+    ``graph_scope_pairs`` / ``graph_scope_identity_predicate`` in
+    ``rust/crates/kogwistar-store-sql/src/graph.rs`` emit a namespace equality
+    pair for every scan. The Python backends (in-memory, Chroma, PostgreSQL)
+    have no namespace column, so the same isolation has to travel as a metadata
+    equality filter. ``WriteSubsystem._attach_graph_namespace`` guarantees every
+    node/edge projection row carries ``metadata["namespace"]``, which makes that
+    filter exact rather than best-effort.
+
+    A caller that already pins ``namespace`` keeps its explicit choice, and the
+    legacy ``default`` namespace stays unfiltered so pre-scoping deployments keep
+    seeing the rows they see today.
+    """
+
+    if not isinstance(namespace, str) or not namespace:
+        return where
+    if namespace == _LEGACY_UNSCOPED_NAMESPACE:
+        return where
+    if where is None:
+        return {"namespace": namespace}
+    if not isinstance(where, dict):
+        return where
+    clauses = where.get("$and")
+    if "$and" in where:
+        if not isinstance(clauses, list):
+            return where
+        if any(
+            isinstance(clause, Mapping) and "namespace" in clause for clause in clauses
+        ):
+            return where
+        return {"$and": [*clauses, {"namespace": namespace}]}
+    if "namespace" in where:
+        return where
+    return {"$and": [dict(where), {"namespace": namespace}]}
+
 
 def _json_object(value: object) -> JsonObject:
     """Narrow backend payloads at the graph read boundary."""
@@ -547,6 +594,17 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
             result[field] = values
         return result
 
+    def _scoped_where(
+        self, where: dict[str, JsonValue] | None
+    ) -> dict[str, JsonValue] | None:
+        """Constrain a node/edge projection read to the engine's namespace.
+
+        Follows ``graph_scope_pairs`` in
+        ``rust/crates/kogwistar-store-sql/src/graph.rs``, the Python counterpart
+        of the ``GraphScope`` the Rust-selected projection read builds.
+        """
+        return _namespace_scoped_where(where, getattr(self._e, "namespace", None))
+
     def _node_get_raw(
         self,
         *,
@@ -566,6 +624,10 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         )
         if native is not None:
             return native
+        # The Rust-selected projection read isolates by namespace itself
+        # (``graph_projection_records(namespace=...)``), so the namespace
+        # equality belongs only on the Python-backend fallback.
+        where = self._scoped_where(where)
         result = _json_object(run_awaitable_blocking(self._e.backend.node_get(
             ids=ids,
             include=include,
@@ -598,6 +660,10 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         )
         if native is not None:
             return native
+        # The Rust-selected projection read isolates by namespace itself
+        # (``graph_projection_records(namespace=...)``), so the namespace
+        # equality belongs only on the Python-backend fallback.
+        where = self._scoped_where(where)
         result = _json_object(run_awaitable_blocking(self._e.backend.edge_get(
             ids=ids,
             include=include,
@@ -1037,6 +1103,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
             got = native
         else:
             backend_kwargs = self._active_lifecycle_vector_filter(kwargs)
+            backend_kwargs["where"] = self._scoped_where(
+                cast("dict[str, JsonValue] | None", backend_kwargs.get("where"))
+            )
             got = cast(
                 Mapping[str, JsonValue],
                 run_awaitable_blocking(
@@ -1270,6 +1339,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         )
         if historical_candidates:
             query_kwargs["include_tombstoned"] = True
+        query_kwargs["where"] = self._scoped_where(
+            cast("dict[str, JsonValue] | None", query_kwargs.get("where"))
+        )
         rust_selected = self._rust_postgres_projection_selected()
         if rust_selected and kwargs:
             raise RuntimeError(
@@ -1310,7 +1382,7 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
                     raise
                 got = _json_object(run_awaitable_blocking(
                     self._e.backend.node_get(
-                        where=where,
+                        where=self._scoped_where(where),
                         limit=max(int(n_results), 10_000),
                         include=["documents", "metadatas"],
                     )
@@ -1418,6 +1490,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
             got = native
         else:
             backend_kwargs = self._active_lifecycle_vector_filter(kwargs)
+            backend_kwargs["where"] = self._scoped_where(
+                cast("dict[str, JsonValue] | None", backend_kwargs.get("where"))
+            )
             got = cast(
                 Mapping[str, JsonValue],
                 run_awaitable_blocking(
@@ -1812,7 +1887,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
                     result.add(str(m.get("node_id")))
             if result:
                 return sorted(result)
-        got = _json_object(run_awaitable_blocking(self._e.backend.node_get(where={"doc_id": doc_id})))
+        got = _json_object(run_awaitable_blocking(self._e.backend.node_get(
+            where=self._scoped_where({"doc_id": doc_id})
+        )))
         result = set(_json_strings(got.get("ids")))
         adapter = getattr(self._e, "two_stage_projection_adapter", None)
         query = getattr(adapter, "stage1_query", None)
@@ -1910,7 +1987,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         if self._rust_postgres_projection_selected():
             got = self._edge_get_raw(ids=ids, include=["documents"])
         else:
-            got = _json_object(run_awaitable_blocking(self._e.backend.edge_get(ids=ids, include=["documents"])))
+            got = _json_object(run_awaitable_blocking(self._e.backend.edge_get(
+                ids=ids, where=self._scoped_where(None), include=["documents"]
+            )))
         with use_mode("backend"):
             return [Edge.model_validate_json(js) for js in _json_strings(got.get("documents"))]
 
@@ -1937,7 +2016,9 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
         if self._rust_postgres_projection_selected():
             got = self._node_get_raw(ids=ids, include=["documents"])
         else:
-            got = _json_object(run_awaitable_blocking(self._e.backend.node_get(ids=ids, include=["documents"])))
+            got = _json_object(run_awaitable_blocking(self._e.backend.node_get(
+                ids=ids, where=self._scoped_where(None), include=["documents"]
+            )))
         with use_mode("backend"):
             return [Node.model_validate_json(js) for js in _json_strings(got.get("documents"))]
 
@@ -2039,12 +2120,13 @@ class ReadSubsystem(NamespaceProxy["GraphKnowledgeEngine"]):
             entity_ids = [str(record["id"]) for record in primary_records]
         else:
             get_primary = self._e.backend.node_get if kind == "node" else self._e.backend.edge_get
+            primary_where = self._scoped_where(None)
             if ids:
-                got = _json_object(run_awaitable_blocking(get_primary(ids=list(ids), include=["documents"])))
+                got = _json_object(run_awaitable_blocking(get_primary(ids=list(ids), where=primary_where, include=["documents"])))
                 documents = _json_strings(got.get("documents"))
                 entity_ids = _json_strings(got.get("ids"))
             else:
-                got = _json_object(run_awaitable_blocking(get_primary(include=["documents"])))
+                got = _json_object(run_awaitable_blocking(get_primary(where=primary_where, include=["documents"])))
                 documents = _json_strings(got.get("documents"))
                 entity_ids = _json_strings(got.get("ids"))
 
