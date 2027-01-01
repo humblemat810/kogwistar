@@ -854,7 +854,7 @@ class LaneMessagingService:
                 )
             }
             rows = [row for row in rows if row.message_id in matching_ids]
-        return [row for row in rows if self._row_visible(row)]
+        return [row for row in rows if self._row_visible(row, namespace)]
 
     @implementation_selection_bound
     def find_messages(
@@ -1271,8 +1271,19 @@ class LaneMessagingService:
             recipient_anchor_id=self._anchor_node_id(recipient_id),
         )
 
-    def _row_visible(self, row: ProjectedLaneMessageRow) -> bool:
-        nodes = self.engine.read.get_nodes(ids=[row.message_id])
+    def _row_visible(self, row: ProjectedLaneMessageRow, namespace: str) -> bool:
+        """Check ACL visibility of one projected row against its own namespace.
+
+        The graph read runs under ``scoped_namespace`` for the namespace the
+        projection rows were resolved into, mirroring ``find_messages``. The
+        ambient scope can differ from the resolved lane namespace (a durable
+        ``storage_ns`` claim without an ambient scope), and Python-backend
+        reads compose a namespace equality filter, so an unscoped read would
+        miss the message node and silently drop every visible row.
+        """
+
+        with scoped_namespace(self.engine, namespace):
+            nodes = self.engine.read.get_nodes(ids=[row.message_id])
         if not nodes:
             return False
         md = dict(getattr(nodes[0], "metadata", {}) or {})

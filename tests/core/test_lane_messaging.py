@@ -1006,3 +1006,36 @@ def test_lane_message_durable_storage_claim_overrides_the_ambient_scope():
     finally:
         claims_ctx.reset(sender_token)
         shutil.rmtree(test_db_dir, ignore_errors=True)
+
+
+def test_lane_message_claims_only_projection_read_sees_claimed_namespace_rows():
+    test_db_dir = Path.cwd() / ".tmp_lane_messaging" / str(uuid.uuid4())
+    test_db_dir.mkdir(parents=True, exist_ok=True)
+    engine = GraphKnowledgeEngine(
+        persist_directory=str(test_db_dir),
+        backend_factory=build_fake_backend,
+        kg_graph_type="conversation",
+        namespace="conversation",
+    )
+    namespace = "ws:demo:conv:bg"
+
+    sender_token = claims_ctx.set({"storage_ns": namespace})
+    try:
+        sent = engine.send_lane_message(
+            conversation_id="conv-claims-read",
+            inbox_id="inbox:worker:maintenance",
+            sender_id="lane:foreground",
+            recipient_id="lane:worker:maintenance",
+            msg_type="request.maintenance",
+            payload={"request_node_id": "req-claims-read"},
+        )
+
+        rows = engine.list_projected_lane_messages(
+            inbox_id="inbox:worker:maintenance"
+        )
+
+        assert [row.message_id for row in rows] == [sent.message_id]
+        assert rows[0].namespace == namespace
+    finally:
+        claims_ctx.reset(sender_token)
+        shutil.rmtree(test_db_dir, ignore_errors=True)
